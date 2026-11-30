@@ -17,8 +17,8 @@
     {
       "binding": "DB",
       "database_name": "millabogados",
-      // Se reemplaza por el ID real que devuelve `wrangler d1 create millabogados`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Base creada en la cuenta de Emi el 30-nov-2026.
+      "database_id": "fd77c9f2-06b5-4bbb-98a8-d012cb9f6139",
       "migrations_dir": "migrations"
     }
   ],
@@ -30,7 +30,7 @@
     // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1).
     "MAIL_FROM": "",
     // Clave pública del widget de Turnstile. Se usa solo si también existe el secreto TURNSTILE_SECRET.
-    "TURNSTILE_SITE_KEY": "",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGaUPnPtQVK9WNpd",
     // IDs de tipos de evento de Cal.com por agenda. Vacíos = agenda local en D1 con confirmación manual.
     "CAL_EVENT_ERIKA": "",
     "CAL_EVENT_SOCIOS": "",

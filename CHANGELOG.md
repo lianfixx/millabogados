@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-11-30 · publicación de prueba en workers.dev
+
+- Agente: Claude Code (sesión en la nube, publicando desde el Box «main»)
+- Solicitud: Emi, 30/11/2026: «Si» a publicar una prueba en workers.dev sin tocar el dominio actual.
+- Cambios: D1 `millabogados` creada y migrada (`0001_inicial.sql`); Worker publicado en https://millabogados.milla-abogados.workers.dev con `HASH_SALT` como secreto; widget de Turnstile «MILLA ABOGADOS sitio» (dominios: el de workers.dev y millabogados.mx), secreto cargado con `wrangler secret put` por entrada estándar y clave pública en `wrangler.jsonc`. millabogados.com sigue intacto en su alojamiento actual.
+- Archivos: `wrangler.jsonc` y este registro.
+- Verificación: rutas públicas 200, `/no-existe` 404, cabeceras de seguridad y `x-robots-tag: noindex` en workers.dev; agenda y buzón probados en producción con Playwright: folios `CITA-20261130-GL2U` (luego marcada `cancelled` para liberar el horario) y `FOLIO-20261130-QL3Q`, ambos con nombre «PRUEBA Claude (borrar)».
+- Pendiente: borrar esos dos registros de prueba cuando Emi lo autorice; Resend y Cal.com; dominio millabogados.mx.
+
 ## 2026-11-30 · sitio reconstruido para Cloudflare: buzón, agenda, legales, SEO y accesibilidad
 
 - Agente: Claude Code (sesión en la nube)
