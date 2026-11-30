@@ -6,3 +6,6 @@ node_modules/
 *.log
 dist/
 .cache/
+.wrangler/
+.dev.vars
+.dev.vars.*

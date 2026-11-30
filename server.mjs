@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(__dirname, process.env.SITE_ROOT || '.');
+const root = path.resolve(__dirname, process.env.SITE_ROOT || 'public');
 const port = Number(process.env.PORT || 4173);
 
 // MIME types

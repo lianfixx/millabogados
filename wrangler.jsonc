@@ -1,0 +1,40 @@
+// MILLA ABOGADOS en Cloudflare Workers: sitio estático (./public) + API (/api/*) + D1.
+// Secretos (no van aquí): TURNSTILE_SECRET, RESEND_API_KEY, CAL_API_KEY, HASH_SALT. Ver docs/CLOUDFLARE.md.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "millabogados",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "millabogados",
+      // Se reemplaza por el ID real que devuelve `wrangler d1 create millabogados`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Dominio final: el sitio solo se indexa ahí; www redirige a este dominio.
+    "SITE_HOST": "millabogados.mx",
+    // A quién llegan los avisos del buzón y la agenda (separar con comas).
+    "MAIL_TO": "socios@millabogados.com",
+    // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1).
+    "MAIL_FROM": "",
+    // Clave pública del widget de Turnstile. Se usa solo si también existe el secreto TURNSTILE_SECRET.
+    "TURNSTILE_SITE_KEY": "",
+    // IDs de tipos de evento de Cal.com por agenda. Vacíos = agenda local en D1 con confirmación manual.
+    "CAL_EVENT_ERIKA": "",
+    "CAL_EVENT_SOCIOS": "",
+    "CAL_EVENT_AMBOS": ""
+  },
+  "observability": { "enabled": true }
+}

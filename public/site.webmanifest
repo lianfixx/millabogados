@@ -1,0 +1,20 @@
+{
+  "name": "MILLA ABOGADOS",
+  "short_name": "MILLA",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#1f2a37",
+  "theme_color": "#1f2a37",
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

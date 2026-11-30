@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-11-30 · sitio reconstruido para Cloudflare: buzón, agenda, legales, SEO y accesibilidad
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 30/11/2026: hacer que la página funcione realmente, «bajo el mismo estilo, espíritu y estructura», conservar adornos y escultura, conectar buzón, agenda (se queda Cal.com), páginas legales, SEO y accesibilidad, meter Cloudflare y publicar una prueba en workers.dev; nuevo dominio previsto millabogados.mx.
+- Cambios: `public/` reconstruido desde el HTML público de millabogados.com (inicio, 5 servicios, aviso, términos, 404) sin React y con su CSS sin las reglas del panel antiguo; `public/assets/app.js` (menú, buzón, calendario, Turnstile, borradores); `src/worker.js` (API `/api/config`, `/api/contact`, `/api/advisory`, Cal.com v2 opcional, Resend opcional, límite de 5 envíos por hora, cabeceras de seguridad, `www` → dominio, `noindex` fuera de millabogados.mx); D1 `migrations/0001_inicial.sql`; `wrangler.jsonc` (Wrangler 4.162.0); metadatos SEO por página (títulos 51–58, descripciones 145–160), imagen para compartir 1200×630, sitemap y robots con millabogados.mx; contraste corregido (dorado oscuro `#8d621d` en texto sobre claro, pie y avisos) y calendario con rol `group`. Aviso de Privacidad 3.1: Cloudflare sustituye a OpenAI Sites como proveedor de alojamiento. Se quitaron la casilla de WhatsApp (no hay integración) y el enlace «Acceso firma» (el panel antiguo no se migra). La copia estática anterior pasa a `version-estatica-anterior/`.
+- Archivos: `public/`, `src/worker.js`, `migrations/`, `tests/worker.test.mjs`, `wrangler.jsonc`, `package.json`, `package-lock.json`, `server.mjs`, `.gitignore`, `docs/CLOUDFLARE.md`, `tools/reconstruccion/`, `CLAUDE_GUIDE.md`, `README.md`, `version-estatica-anterior/` y este registro.
+- Verificación: `npm test` → 13/13 aprobadas (Node 24.22.3); `npm run check` → dry-run correcto; `wrangler dev` con D1 local y Playwright → buzón y agenda registran folio, páginas 200 y 404 correcto, móvil 390 px sin desplazamiento horizontal, menú con Escape; axe (WCAG 2.1 AA) sin hallazgos salvo un falso positivo de contraste en campos del buzón (fondo real `#172331`).
+- Pendiente: publicación en workers.dev (autorizada por Emi el 30/11/2026); claves de Turnstile, Resend y Cal.com; dominio millabogados.mx y su correo (¿contacto@millabogados.mx?); domicilio del responsable en el Aviso de Privacidad; revisión de Emi del texto legal 3.1; panel para leer consultas (destino: PANEL FIRMA).
+
 ## 2026-11-04 · corrección: puentes de skill con YAML válido
 
 - Agente: Claude Code (sesión en la nube)

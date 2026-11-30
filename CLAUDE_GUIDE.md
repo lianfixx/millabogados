@@ -6,82 +6,102 @@
 
 ## ¿Qué es esto?
 
-Sitio web oficial de **MILLA ABOGADOS** ([millabogados.com](https://millabogados.com)), firma jurídica boutique en CDMX y Estado de México. Sitio **estático** (HTML + CSS + JS vanilla) con servidor Node.js opcional.
+Sitio web oficial de **MILLA ABOGADOS** (hoy [millabogados.com](https://millabogados.com); dominio nuevo previsto: millabogados.mx), firma jurídica boutique en CDMX y Estado de México. Sitio estático (HTML + CSS + JS sin dependencias) servido por un Worker de Cloudflare con API y base D1.
 
 **Dueño:** Yohualli Emiliano García Milla (Socio Director)
 **Contacto:** socios@millabogados.com | +52 55 6149 0498
 
 ---
 
-## Estructura: qué hace cada archivo
+## Estructura: qué hace cada archivo (desde el 30-nov-2026)
 
 ```
 millabogados/
-│
-├── index.html              ← PÁGINA PRINCIPAL (~22KB). Single-page con todas las secciones.
-│   Secciones: Hero, Firma, Servicios (Corporativo/Civil/Laboral/Fiscal/Amparo),
-│   Método, Equipo, Diferenciadores, Asesoría Virtual, Contacto (Buzón Jurídico)
-│   Incluye: SEO meta tags, Open Graph, Schema.org JSON-LD, Cloudflare Turnstile placeholder
-│
-├── styles.css              ← CSS (~11KB minificado). Variables en :root.
-│   Colores: --navy-950, --navy-800, --ivory-50, --gold-300, --gold-500, --gold-700
-│   Tipografía: --serif (Cormorant Garamond), --sans (Manrope)
-│   Breakpoints: @media 980px, @media 680px, @media (prefers-reduced-motion)
-│   Efectos: .reveal (scroll animations), glassmorphism, float keyframes
-│
-├── app.js                  ← MOTOR DE ANIMACIONES (~10KB). Se carga con defer.
-│   Inicializa: menú hamburguesa, formulario, scroll reveal, header glass,
-│   active section, cursor glow, smooth scroll, accordion, ripple, parallax,
-│   counter, 3D sculpture (dynamic import)
-│   Soporta prefers-reduced-motion (desactiva animaciones)
-│
-├── sculpture3d.js          ← ESCULTURA 3D (~6KB). Módulo ES export default.
-│   Carga Three.js desde CDN (unpkg). Geometrías: BoxGeometry + CylinderGeometry.
-│   Materiales: MeshStandardMaterial (piedra marfil + oro metálico PBR).
-│   Iluminación: AmbientLight + DirectionalLight + PointLight.
-│   Interacción: mouse parallax, IntersectionObserver (pausa offscreen).
-│   Fallback: SVG inline en index.html si no hay WebGL.
-│
-├── server.mjs              ← SERVIDOR PRINCIPAL. Node.js nativo, sin dependencias.
-│   Puerto: 4173 (configurable con PORT). Raíz: ./ (configurable con SITE_ROOT).
-│   Security headers: CSP, HSTS, X-Frame-Options, X-Content-Type-Options.
-│   Compresión: gzip/deflate. Cache: fonts 1 año, imágenes 30 días, HTML no cache.
-│
-├── server-root.mjs         ← SERVIDOR ALTERNATIVO. Similar pero delega a subcarpeta.
-│
-├── CLAUDE_GUIDE.md         ← ESTE ARCHIVO. Instrucciones para IAs.
-├── README.md               ← Documentación general para humanos.
-├── package.json            ← Metadata npm. Sin dependencias externas.
-│
-├── assets/
-│   ├── milla-mark.svg      ← Logo SVG local (referencia, 406x427)
-│   └── README.md           ← Nota: reemplazar con logo oficial antes de publicar
-│
-├── docs/                   ← Documentación histórica
-│   ├── ANTIGRAVITY_PROMPT.md    ← Prompt original usado para reconstruir el sitio
-│   ├── PROJECT_CONTEXT.md       ← Contexto: cómo se extrajo del navegador
-│   ├── asset-manifest.json      ← Mapa de assets, rutas y referencias externas
-│   └── LICENSE_NOTICE.md        ← Propiedad intelectual
-│
-├── premium-version/        ← Versión anterior con GSAP + Three.js (CDN, sin build)
-├── original-source/        ← HTML extraído directamente de millabogados.com
-└── redesign-version/       ← Placeholder para futura versión React + Vite
+├── public/                 ← SITIO PUBLICADO (Workers Static Assets)
+│   ├── index.html          ← Inicio: Hero, Firma, Servicios, Método, Equipo, Diferenciadores,
+│   │                         Asesoría virtual (calendario) y Contacto (Buzón Jurídico)
+│   ├── servicios/*.html    ← Corporativo, Civil y Familiar, Laboral y Mercantil, Fiscal, Amparo
+│   ├── aviso-de-privacidad.html, terminos-y-condiciones.html, 404.html
+│   ├── assets/site.css     ← Estilos de la versión en línea (sin los del panel) + bloque «Ajustes»
+│   ├── assets/app.js       ← Menú, buzón, calendario, Turnstile (sin dependencias)
+│   ├── fonts/, og-image.jpg, iconos, site.webmanifest, robots.txt, sitemap.xml
+├── src/worker.js           ← API (/api/config, /api/contact, /api/advisory) y cabeceras de seguridad
+├── migrations/             ← Esquema D1 (no reescribir una migración aplicada)
+├── tests/worker.test.mjs   ← Pruebas del Worker (npm test)
+├── wrangler.jsonc          ← Configuración de Cloudflare (sin secretos)
+├── docs/CLOUDFLARE.md      ← Arquitectura, variables, secretos, publicación y dominio
+├── tools/reconstruccion/   ← Cómo se generó public/ desde el HTML público de millabogados.com
+├── version-estatica-anterior/ ← Copia estática previa (con escultura Three.js), ya no se publica
+├── original-source/        ← HTML extraído del sitio original
+└── redesign-version/       ← Prototipo React + Vite (no publicado)
 ```
 
----
-
-## Flujo de carga (cómo se ejecuta la página)
-
-1. `index.html` carga → CSS y meta tags se aplican
-2. SVG de la escultura se renderiza (fallback visible)
-3. `app.js` se ejecuta (defer) → inicializa menú, animaciones, formulario
-4. `app.js` detecta WebGL → importa dinámicamente `sculpture3d.js` → Three.js CDN
-5. Si WebGL está disponible → SVG se oculta, canvas 3D se muestra
-6. Si no hay WebGL → SVG permanece visible
+El estilo, el espíritu y la estructura son los de millabogados.com (versión en ChatGPT Sites); se
+reconstruyó su marcado y su CSS, sin React. La escultura «Equilibrio 01» es el SVG animado original.
 
 ---
 
 ## Paleta de colores oficial
+
+```css
+--navy-950: #111923;  /* Fondos oscuros principales */
+--navy-900: #182330;
+--navy-800: #1f2a37;  /* Header, footer, secciones */
+--ivory-50: #fffdf8;  /* Fondo claro principal */
+--ivory-100: #f7f2e9; /* Fondo secciones alternas */
+--stone-500: #a9957d; /* Texto secundario */
+--gold-300: #e7c66f;  /* Acentos, highlights */
+--gold-500: #c59632;  /* Dorado institucional */
+--gold-700: #8d621d;  /* Dorado oscuro */
+```
+
+## Tipografía
+
+- **Títulos:** Cormorant Garamond (serif) — `font-weight: 400`, `letter-spacing: -0.03em`
+- **Cuerpo:** Manrope (sans) — `font-weight: 400`
+- **Etiquetas:** Manrope 700, `letter-spacing: 0.18em`, uppercase
+
+---
+
+## Qué editar para cambios comunes
+
+| Cambio | Archivo |
+|---|---|
+| Textos de una página | `public/<página>.html` |
+| Colores y detalles visuales | `public/assets/site.css` (bloque «Ajustes del sitio en Cloudflare» al final) |
+| Buzón o calendario (navegador) | `public/assets/app.js` |
+| Validación, folios, correos, Cal.com | `src/worker.js` (+ prueba en `tests/worker.test.mjs`) |
+| Destinatarios de avisos | `MAIL_TO` en `wrangler.jsonc` |
+| Esquema de datos | nueva migración `migrations/000N_….sql` |
+
+## Cómo desarrollar
+
+```bash
+npm ci
+npm run db:migrate:local
+npm run dev        # http://127.0.0.1:8787 (Worker + D1 local)
+npm test           # pruebas del Worker
+npm run check      # sintaxis y wrangler deploy --dry-run
+```
+
+## Cómo desplegar
+
+Cloudflare Workers en la cuenta de Emi, desde su computadora virtual (Box «main»). Pasos, secretos y
+dominio en `docs/CLOUDFLARE.md`. Publicar requiere confirmación de Emi (ver `ia/REGLAS.md`).
+
+## Qué funciona y qué falta
+
+| Componente | Estado |
+|---|---|
+| Buzón Jurídico | Funciona: valida en navegador y servidor, genera folio, guarda en D1. Correo con Resend al configurar `RESEND_API_KEY` y `MAIL_FROM`. |
+| Agenda de asesoría virtual | Funciona en modo local (D1, confirmación manual). Con `CAL_API_KEY` y `CAL_EVENT_*` usa Cal.com. |
+| Turnstile | Listo; se activa al cargar `TURNSTILE_SECRET` y `TURNSTILE_SITE_KEY`. |
+| Dominio | `millabogados.mx` pendiente de conectar; mientras, `*.workers.dev` con `noindex`. |
+| Lectura de consultas | En D1 o correo; sin panel propio (destino previsto: PANEL FIRMA). |
+
+---
+
+© 2026 MILLA ABOGADOS. Sitio informativo. No constituye asesoría jurídica.## Paleta de colores oficial
 
 ```css
 --navy-950: #111923;  /* Fondos oscuros principales */

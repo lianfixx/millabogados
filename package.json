@@ -1,16 +1,25 @@
 {
   "name": "millabogados",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Sitio web oficial de MILLA ABOGADOS — Firma jurídica boutique en Ciudad de México y Estado de México",
-  "main": "server.mjs",
   "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
-    "dev": "node server.mjs",
-    "start": "node server.mjs",
-    "preview": "node server-root.mjs"
+    "dev": "wrangler dev",
+    "test": "node --test tests/worker.test.mjs",
+    "check": "node --check src/worker.js && node --check public/assets/app.js && wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "db:migrate:local": "wrangler d1 migrations apply millabogados --local",
+    "db:migrate:remote": "wrangler d1 migrations apply millabogados --remote",
+    "deploy": "wrangler deploy",
+    "preview:static": "SITE_ROOT=public node server.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.162.0"
   },
   "keywords": ["law-firm", "legal", "mexico", "boutique"],
   "author": "MILLA ABOGADOS",
-  "license": "UNLICENSED",
-  "private": true
+  "license": "UNLICENSED"
 }
