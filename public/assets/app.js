@@ -121,7 +121,7 @@
   }));
 
   // Devuelve un controlador con token() y reset(); si no hay clave, no pide verificación.
-  async function mountTurnstile(form, keepDataWord) {
+  async function mountTurnstile(form, keepDataWord, action) {
     const field = form.querySelector('.turnstile-field');
     const slot = form.querySelector('[data-turnstile]');
     let status = form.querySelector('.turnstile-status');
@@ -143,13 +143,23 @@
     setStatus('Preparando verificación de seguridad…');
     try {
       const ts = await loadTurnstile();
+      const mark = (state) => { form.dataset.verificacion = state; };
+      mark('pendiente');
       widgetId = ts.render(slot, {
         sitekey: config.turnstileSiteKey,
+        action,
         language: 'es',
         theme: 'dark',
-        callback: (t) => { token = t; setStatus(''); },
-        'expired-callback': () => { token = ''; setStatus(`La verificación venció. Complétala de nuevo; ${keepDataWord} conserva tus datos.`); },
-        'error-callback': () => { token = ''; setStatus(`No se pudo cargar la verificación. Revisa tu conexión y vuelve a intentarlo; ${keepDataWord} conserva tus datos.`); },
+        size: 'flexible',
+        'refresh-expired': 'auto',
+        'refresh-timeout': 'auto',
+        retry: 'auto',
+        'response-field': false,
+        callback: (t) => { token = t; mark('lista'); setStatus(''); },
+        'expired-callback': () => { token = ''; mark('vencida'); setStatus('Renovando la verificación de seguridad…'); },
+        'timeout-callback': () => { token = ''; mark('vencida'); setStatus(`La verificación tardó demasiado. Vuelve a marcarla; ${keepDataWord} conserva tus datos.`); },
+        'error-callback': () => { token = ''; mark('error'); setStatus(`No se pudo cargar la verificación. Revisa tu conexión y vuelve a intentarlo; ${keepDataWord} conserva tus datos.`); },
+        'unsupported-callback': () => { mark('error'); setStatus('Tu navegador no permite completar la verificación. Escríbenos por WhatsApp o al correo de la firma.'); },
       });
     } catch {
       setStatus(`No se pudo cargar la verificación. Revisa tu conexión y vuelve a intentarlo; ${keepDataWord} conserva tus datos.`);
@@ -231,7 +241,7 @@
     const status = form.querySelector('.form-status');
     const submit = form.querySelector('.inbox-submit');
     const submitLabel = submit.firstChild.textContent;
-    const ts = await mountTurnstile(form, 'el formulario');
+    const ts = await mountTurnstile(form, 'el formulario', 'contacto');
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -338,6 +348,9 @@
         field(el('label', { for: 'booking-context', text: 'Contexto' }), context),
         el('label', { class: 'privacy-check' }, [el('input', { name: 'privacy', type: 'checkbox', required: true }),
           el('span', {}, ['He leído el ', el('a', { href: '/aviso-de-privacidad', text: 'Aviso de Privacidad' }), ' y autorizo el uso de estos datos para coordinar y responder esta solicitud.'])]),
+        el('p', { class: 'field-guidance privacy-short' }, [el('strong', { text: 'Aviso de privacidad simplificado.' }),
+          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Usamos tu nombre, tus datos de contacto y la información que compartes para coordinar y responder tu solicitud de cita; no los usamos para publicidad ni los transferimos sin tu consentimiento, salvo en los casos que permite la ley. Puedes limitar su uso o ejercer tus derechos escribiendo a socios@millabogados.com. Consulta el ',
+          el('a', { href: '/aviso-de-privacidad', text: 'aviso integral' }), '.']),
         el('div', { class: 'turnstile-field' }, [el('div', { 'data-turnstile': true, 'aria-label': 'Verificación de seguridad' }), el('p', { text: 'Verificación segura para proteger este canal contra envíos automatizados.' })]),
         submit,
         status,
@@ -433,7 +446,7 @@
       else { state.date = ''; state.time = ''; }
     }
     load();
-    const ts = await mountTurnstile(form, 'la solicitud');
+    const ts = await mountTurnstile(form, 'la solicitud', 'cita');
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

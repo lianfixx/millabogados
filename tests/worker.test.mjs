@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker, { bookingWindow, SLOTS } from '../src/worker.js';
 
-const MIGRATION = readFileSync(new URL('../migrations/0001_inicial.sql', import.meta.url), 'utf8');
+const MIGRATION = ['0001_inicial.sql'].map((f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
 function makeD1() {
   const db = new DatabaseSync(':memory:');
@@ -96,6 +96,21 @@ test('buzón: exige Turnstile cuando hay secreto y respeta su veredicto', async 
   assert.equal(r.res.status, 201);
   r = await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: '' }) });
   assert.equal(r.res.status, 403, 'sin token no debe consultar ni aceptar');
+});
+
+test('turnstile: rechaza token de otro dominio o de otro formulario y avisa si el servicio no responde', async () => {
+  env.TURNSTILE_SECRET = 'prueba';
+  let reply = { success: true, hostname: 'otro.example', action: 'contacto' };
+  mockFetch([['https://challenges.cloudflare.com/', async () => (reply ? Response.json(reply) : Promise.reject(new Error('caído')))]]);
+  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 403, 'dominio distinto');
+  reply = { success: true, hostname: 'millabogados.mx', action: 'cita' };
+  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 403, 'token de la agenda usado en el buzón');
+  reply = { success: true, hostname: 'millabogados.mx', action: 'contacto' };
+  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 201);
+  const sent = calls.find((c) => c.url.includes('siteverify'));
+  assert.ok(sent.init.body.get('idempotency_key'), 'envía clave de idempotencia');
+  reply = null;
+  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 503);
 });
 
 test('buzón: rechaza otro origen y contenido que no es JSON', async () => {

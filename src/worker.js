@@ -101,22 +101,33 @@ function assertSameOrigin(request, url) {
 }
 
 // ---------- Servicios externos ----------
-export async function verifyTurnstile(env, token, request) {
+// Valida el token de Turnstile en el servidor: éxito, acción del formulario y dominio donde se resolvió.
+export async function verifyTurnstile(env, token, request, expectedAction) {
   if (!env.TURNSTILE_SECRET) return { ok: true, skipped: true };
   if (!token || typeof token !== 'string' || token.length > 2048) return { ok: false };
   const body = new FormData();
   body.append('secret', env.TURNSTILE_SECRET);
   body.append('response', token);
+  body.append('idempotency_key', crypto.randomUUID());
   const ip = clientIp(request);
   if (ip) body.append('remoteip', ip);
   try {
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST', body, signal: AbortSignal.timeout(8000),
+    });
     const data = await res.json();
-    return { ok: data.success === true };
+    if (data.success !== true) return { ok: false, codes: data['error-codes'] || [] };
+    const host = new URL(request.url).hostname;
+    if (data.hostname && data.hostname !== host) return { ok: false, codes: ['hostname-mismatch'] };
+    if (expectedAction && data.action && data.action !== expectedAction) return { ok: false, codes: ['action-mismatch'] };
+    return { ok: true };
   } catch {
     return { ok: false, unavailable: true };
   }
 }
+
+const TURNSTILE_FAILED = 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.';
+const TURNSTILE_DOWN = 'La verificación de seguridad no respondió. Intenta de nuevo en un momento; tus datos permanecen guardados.';
 
 export async function sendEmail(env, { to, subject, text, replyTo }) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to?.length) return 'not_configured';
@@ -263,8 +274,8 @@ async function handleContact(request, env, url) {
   const message = cleanText(body.message, 7000);
   if (message.length < 80) throw new HttpError(400, 'Describe los hechos con al menos 80 caracteres para poder revisarlos.');
 
-  const ts = await verifyTurnstile(env, body.turnstileToken, request);
-  if (!ts.ok) throw new HttpError(403, 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.');
+  const ts = await verifyTurnstile(env, body.turnstileToken, request, 'contacto');
+  if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
 
   const hash = await ipHash(request, env);
   await enforceRateLimit(env, 'contact_messages', hash);
@@ -328,8 +339,8 @@ async function handleAdvisoryPost(request, env, url) {
     throw new HttpError(400, 'Selecciona una fecha y un horario disponibles.');
   }
 
-  const ts = await verifyTurnstile(env, body.turnstileToken, request);
-  if (!ts.ok) throw new HttpError(403, 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.');
+  const ts = await verifyTurnstile(env, body.turnstileToken, request, 'cita');
+  if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
 
   const hash = await ipHash(request, env);
   await enforceRateLimit(env, 'advisory_requests', hash);
@@ -437,7 +448,8 @@ export function withSecurityHeaders(response, url, env) {
     if (cc && response.status === 200) h.set('cache-control', cc);
   }
   // Fuera del dominio final (p. ej. *.workers.dev) no se indexa, para no duplicar contenido.
-  if (env.SITE_HOST && url.hostname !== env.SITE_HOST) h.set('x-robots-tag', 'noindex, nofollow');
+  if ((env.SITE_HOST && url.hostname !== env.SITE_HOST) || url.pathname.startsWith('/bandeja')) h.set('x-robots-tag', 'noindex, nofollow');
+  if (url.pathname.startsWith('/bandeja')) h.set('cache-control', 'no-store');
   return res;
 }
 

@@ -50,7 +50,7 @@ Comprobar después: `/`, `/servicios/fiscal`, `/aviso-de-privacidad`, `/api/conf
 
 ## Límites conocidos
 
-- No hay panel para leer consultas y citas: se leen en D1 (`wrangler d1 execute millabogados --remote --command "SELECT …"`) o en los correos. El destino natural es PANEL FIRMA.
 - No hay enlace de autogestión de citas (reprogramar o cancelar); se pide por correo citando el folio.
+- Lectura de consultas y citas: la bandeja privada `/bandeja` está construida y probada, pendiente de publicar.
 - No se envían acuses por WhatsApp: se quitó la casilla porque no existe integración con Meta.
 - La conversión de husos asume Ciudad de México en UTC-6 todo el año (sin horario de verano desde 2022).

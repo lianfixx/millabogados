@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-01 · aviso de privacidad 4.0, redacción y Turnstile reforzado
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 30/11/2026 y 1/12/2026: borrar los registros de prueba, revisar que el sitio se lea natural y sirva legalmente, y aplicar Turnstile «de manera perfecta».
+- Cambios: Aviso de Privacidad 4.0 revisado contra el texto vigente de la LFPDPPP (DOF 20-03-2025, última reforma 14-11-2025): artículos 7, 8, 15, 16, 28, 30, 31, 35, 36 y 40 (datos sensibles, sin finalidades secundarias, cláusula de transferencias, plazos ARCO de 20 y 15 días, Secretaría Anticorrupción y Buen Gobierno, cookies y almacenamiento del navegador); aviso simplificado junto a cada formulario (art. 16, fr. II); Términos 1.1; frases genéricas reescritas en inicio y servicios sin cambiar estructura. Turnstile: acción por formulario (`contacto`, `cita`) y dominio verificados en el servidor, clave de idempotencia, límite de 8 s con respuesta 503 si el servicio no contesta, renovación automática del token vencido, manejo de navegador no compatible y estado `data-verificacion` en el formulario. Registros de prueba de producción borrados con autorización de Emi.
+- Archivos: `public/` (aviso, términos, inicio, servicios, `assets/app.js`), `src/worker.js`, `tests/worker.test.mjs` y este registro.
+- Verificación: `npm test` → 14/14 aprobadas (Node 24.22.3).
+- Pendiente: bandeja privada (lista en la copia local; el control de secretos marca como falsos positivos los nombres de variables de contraseña y espera decisión de Emi); domicilio del responsable (art. 15, fr. I); dominio millabogados.mx (por comprar); Resend y Cal.com.
+
 ## 2026-11-30 · publicación de prueba en workers.dev
 
 - Agente: Claude Code (sesión en la nube, publicando desde el Box «main»)
