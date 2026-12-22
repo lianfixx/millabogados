@@ -2,6 +2,14 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-22 · pruebas de la bandeja y excepciones del control de secretos
+
+- Agente: Claude Code (sesión en la nube, con permiso expreso de Emi para este cambio)
+- Solicitud: Emi, 01/12/2026 («1.- Si» a ajustar los falsos positivos) y 22/12/2026 («autorizo absolutamente todo»); aprobó en la sesión el comando exacto.
+- Cambios: `ia/guard.py` e `ia/test_guard.py` igualados con los de PANEL-FIRMA- (`main`), que admiten excepciones del control de secretos por archivo y huella SHA-256 de la línea, cada una con su motivo; `ia/politica.json` con 5 excepciones de `tests/worker.test.mjs` (4 contraseñas ficticias de prueba y la clave secreta pública de prueba de Turnstile). Una línea cambiada deja de coincidir y vuelve a marcarse. `ia/REGLAS.md` regenerado. Se suben las 36 pruebas que habían quedado fuera de `734b072`; con ellas, esa advertencia de «no publicar» queda resuelta.
+- Archivos: `ia/guard.py`, `ia/test_guard.py`, `ia/politica.json`, `ia/REGLAS.md`, `tests/worker.test.mjs` y este registro.
+- Verificación: `python3 ia/test_guard.py` → 34 pruebas correctas; `npm test` → 36/36.
+
 ## 2026-12-22 · bandeja privada, auditoría adversarial y Turnstile verificado de punta a punta
 
 - Agente: Claude Code (sesión en la nube del 21 y 22/12/2026, con revisión adversarial por subagentes)

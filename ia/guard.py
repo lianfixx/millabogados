@@ -23,7 +23,10 @@ Tipos de regla (`rules`, se evalúan todas; gana la más estricta: deny > ask > 
   `bash -c`, `env`, `time` y opciones globales de git.
 - `before_git`: corre `run` antes de `git commit|push`; `staged_regex` limita a ciertos archivos
   (`{dir}` = grupo 1); `requires` comprueba dependencias (si faltan, pregunta).
-- `secrets`: busca secretos y, con `pii`, CURP y tarjetas válidas (Luhn) en el diff.
+- `secrets`: busca secretos y, con `pii`, CURP y tarjetas válidas (Luhn) en el diff. `allow`
+  (opcional): falsos positivos que Emi aceptó, cada uno `{"file": ruta, "sha256": huella}`, donde
+  la huella es el SHA-256 de la línea sin espacios al inicio ni al final (así la política no repite
+  el texto marcado); solo esa línea exacta en ese archivo deja de contar.
 - `registro`: cada commit que cambie archivos actualiza un registro de `registro.logs`; si el
   log tiene `require`, lo añadido debe contenerlo; `only_added` cuenta solo archivos nuevos.
 - `inmutable`: `paths` (regex); deniega modificar, borrar o renombrar archivos ya versionados.
@@ -31,6 +34,7 @@ Tipos de regla (`rules`, se evalúan todas; gana la más estricta: deny > ask > 
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -211,7 +215,8 @@ def collect_recipients(value, key=None, out=None, cc=None):
     return out, cc
 
 
-def scan_secrets(diff: str, pii: bool) -> list[str]:
+def scan_secrets(diff: str, pii: bool, allow=None) -> list[str]:
+    accepted = {(a.get("file", ""), a.get("sha256", "")) for a in (allow or []) if isinstance(a, dict)}
     hits, current, line_no = [], "?", 0
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -224,6 +229,8 @@ def scan_secrets(diff: str, pii: bool) -> list[str]:
         if line.startswith("+"):
             line_no += 1
             text = line[1:]
+            if accepted and (current, hashlib.sha256(text.strip().encode("utf-8")).hexdigest()) in accepted:
+                continue
             for label, pat in SECRET_PATTERNS:
                 if pat.search(text):
                     hits.append(f"{current}:{line_no} ({label})")
@@ -388,7 +395,7 @@ def evaluate(event: dict, policy: dict, root: Path, changes: Changes | None = No
                     if msg:
                         hit("deny", msg)
                 elif kind == "secrets":
-                    found = scan_secrets(ctx.diff(), rule.get("pii", False))
+                    found = scan_secrets(ctx.diff(), rule.get("pii", False), rule.get("allow"))
                     if found:
                         shown = "; ".join(found[:15]) + ("…" if len(found) > 15 else "")
                         hit("deny", f"{rule['reason']} Revisar: {shown}. Si es un falso positivo, explícalo a Emi y que decida.")

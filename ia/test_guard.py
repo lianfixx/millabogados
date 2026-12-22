@@ -220,6 +220,20 @@ class GenericRules(Base):
         hits = g.scan_secrets(diff, False)
         self.assertEqual(len(hits), 2, hits)
 
+    def test_falso_positivo_aceptado_solo_esa_linea(self):
+        sys.path.insert(0, str(self.root / "ia"))
+        import importlib, guard as g
+        importlib.reload(g)
+        k = "to" + "ken"  # armado en ejecución
+        linea = f'const {k} = fileName.replace(/x/, "");'
+        allow = [{"file": "lib/a.ts", "sha256": __import__("hashlib").sha256(linea.encode()).hexdigest()}]
+        diff = f"+++ b/lib/a.ts\n@@ -0,0 +1,2 @@\n+  {linea}\n+const {k} = otraCosaLarga.replace(1);\n"
+        hits = g.scan_secrets(diff, False, allow)
+        self.assertEqual(len(hits), 1, hits)  # la otra línea sigue contando
+        otro = f"+++ b/lib/b.ts\n@@ -0,0 +1 @@\n+{linea}\n"
+        self.assertEqual(len(g.scan_secrets(otro, False, allow)), 1)  # otro archivo no queda exento
+        self.assertEqual(len(g.scan_secrets(diff, False)), 2)  # sin lista, todo cuenta
+
     def test_responder_a_todos_y_borrador(self):
         self.policy([{"type": "recipients", "tool": "mcp__.*Gmail.*", "allow": ["yo@x.mx"], "reason": "Solo a mí."}])
         send = lambda name, i: call({"tool_name": name, "tool_input": i}, self.root)

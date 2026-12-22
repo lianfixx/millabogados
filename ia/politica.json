@@ -104,7 +104,34 @@
       "type": "secrets",
       "git": "commit",
       "pii": true,
-      "reason": "El cambio contiene posibles secretos o datos personales."
+      "reason": "El cambio contiene posibles secretos o datos personales.",
+      "allow": [
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "927545e401508fd80b5593df5fd6af67d2ac815e215d0460ce3e3ab45350a6b3",
+          "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Contraseña ficticia por omisión del ayudante de pruebas que crea una cuenta de la bandeja."
+        },
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "a6cb7cb77538bb59ddfb95e382747576cbdc8654e8ed4c5b848aa54cc47df33a",
+          "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Contraseña ficticia por omisión del ayudante de pruebas que entra a la bandeja."
+        },
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "9c87e73e2ea974222b3522576ef36e7792dfeaf4aceca3537f1fd2a64aae986a",
+          "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Contraseña ficticia de una cuenta de prueba creada por el titular."
+        },
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "026e7575e07c078bbe8dd840882008b82a69c2aeee2a66c95b2304e7d40d7339",
+          "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Contraseña ficticia de un intento rechazado de crear cuenta en la prueba de permisos."
+        },
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "c78baa9d17f2f719a425872f566aa5703a54e2b847fcdca9778da8791ab929c0",
+          "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Clave secreta de prueba pública que Cloudflare publica en su documentación de Turnstile (siempre aprueba)."
+        }
+      ]
     },
     {
       "type": "before_git",
