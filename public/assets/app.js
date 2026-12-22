@@ -1,5 +1,5 @@
 // MILLA ABOGADOS · comportamiento del sitio (sin dependencias).
-// Menú, navegación activa, Buzón Jurídico, agenda de asesoría virtual y Turnstile.
+// Menú, navegación activa, encabezado de vidrio, barra móvil, revelado, Buzón Jurídico, agenda y Turnstile.
 (() => {
   'use strict';
 
@@ -73,23 +73,38 @@
   }
 
   // ---------- Detalles decorativos (solo con puntero fino y sin movimiento reducido) ----------
+  // Las órbitas y la escultura «Equilibrio 01» siguen al puntero con suavizado; la escultura gira como máximo ±6°.
   function initFlourishes() {
     if (reducedMotion || !finePointer) return;
     const hero = document.querySelector('.hero');
+    const sculpture = document.querySelector('.sculpture');
     const orbits = [document.querySelector('.hero-orbit-one'), document.querySelector('.hero-orbit-two')];
-    if (hero && orbits[0] && orbits[1]) {
+    if (hero) {
       let tx = 0, ty = 0, x = 0, y = 0, running = false;
       const step = () => {
-        x += (tx - x) * 0.06; y += (ty - y) * 0.06;
-        orbits[0].style.translate = `${x * 18}px ${y * 18}px`;
-        orbits[1].style.translate = `${x * -14}px ${y * -14}px`;
-        if (Math.abs(tx - x) > 0.001 || Math.abs(ty - y) > 0.001) requestAnimationFrame(step); else running = false;
+        x += (tx - x) * 0.08; y += (ty - y) * 0.08;
+        if (orbits[0] && orbits[1]) {
+          orbits[0].style.translate = `${x * 18}px ${y * 18}px`;
+          orbits[1].style.translate = `${x * -14}px ${y * -14}px`;
+        }
+        if (sculpture) {
+          sculpture.style.setProperty('--sculpture-rotate-y', `${(x * 12).toFixed(2)}deg`);
+          sculpture.style.setProperty('--sculpture-rotate-x', `${(y * -12).toFixed(2)}deg`);
+          sculpture.style.setProperty('--sculpture-shift-x', `${(x * 14).toFixed(1)}px`);
+          sculpture.style.setProperty('--sculpture-shift-y', `${(y * 10).toFixed(1)}px`);
+        }
+        if (Math.abs(tx - x) > 0.001 || Math.abs(ty - y) > 0.001) requestAnimationFrame(step);
+        else { running = false; if (!tx && !ty) sculpture?.classList.remove('is-tilting'); }
       };
+      const kick = () => { if (!running) { running = true; sculpture?.classList.add('is-tilting'); requestAnimationFrame(step); } };
       hero.addEventListener('pointermove', (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
         const r = hero.getBoundingClientRect();
-        tx = (e.clientX - r.left) / r.width - 0.5; ty = (e.clientY - r.top) / r.height - 0.5;
-        if (!running) { running = true; requestAnimationFrame(step); }
+        tx = Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / r.width - 0.5));
+        ty = Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / r.height - 0.5));
+        kick();
       }, { passive: true });
+      hero.addEventListener('pointerleave', () => { tx = 0; ty = 0; kick(); }, { passive: true });
     }
     const glow = el('div', { class: 'cursor-glow', 'aria-hidden': 'true' });
     document.body.append(glow);
@@ -97,16 +112,85 @@
       glow.style.opacity = '1';
       glow.style.transform = `translate(${e.clientX - 200}px, ${e.clientY - 200}px)`;
     }, { passive: true });
-    document.addEventListener('click', (e) => {
-      const target = e.target.closest('.button, .inbox-submit, .booking-submit');
-      if (!target) return;
-      const r = target.getBoundingClientRect();
-      const size = Math.max(r.width, r.height);
-      const ripple = el('span', { class: 'ripple', 'aria-hidden': 'true' });
-      ripple.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
-      target.append(ripple);
-      setTimeout(() => ripple.remove(), 650);
-    });
+  }
+
+  // ---------- Encabezado de vidrio: marfil sobre fondos claros, azul marino sobre secciones oscuras ----------
+  function initHeaderGlass() {
+    const header = document.querySelector('.site-header');
+    if (!header) return;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => { header.classList.toggle('is-scrolled', scrollY > 8); ticking = false; });
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    // Secciones oscuras: las que tienen fondo azul marino (servicios, contacto, pie y la portada corporativa).
+    const isDark = (node) => {
+      const m = getComputedStyle(node).backgroundColor.match(/\d+(\.\d+)?/g);
+      if (!m || (m[3] !== undefined && Number(m[3]) < 0.5)) return false;
+      const [r, g, b] = m.map(Number);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
+    };
+    const dark = [...document.querySelectorAll('main > section, .site-footer')].filter(isDark);
+    if (!dark.length || !('IntersectionObserver' in window)) return;
+    // El logotipo claro se descarga después de la carga, solo en páginas con secciones oscuras.
+    const ready = () => header.classList.add('glass-ready');
+    if (document.readyState === 'complete') ready(); else addEventListener('load', ready, { once: true });
+    const under = new Set();
+    // Franja delgada a la altura del encabezado: cuenta la sección que queda debajo de él.
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) under.add(e.target); else under.delete(e.target); }
+      header.classList.toggle('is-dark', under.size > 0);
+    }, { rootMargin: '0px 0px -94% 0px' });
+    dark.forEach((s) => io.observe(s));
+  }
+
+  // ---------- Barra de acción en móvil: aparece tras la portada y se oculta junto a la agenda, el contacto y el pie ----------
+  function initActionBar() {
+    const bar = document.querySelector('[data-action-bar]');
+    const hero = document.querySelector('.hero');
+    if (!bar || !hero || !('IntersectionObserver' in window)) return;
+    const blockers = [hero, ...document.querySelectorAll('#asesoria-virtual, #contacto, .site-footer')];
+    const visible = new Set();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); }
+      bar.classList.toggle('is-visible', visible.size === 0);
+    }, { rootMargin: '0px 0px -12% 0px' });
+    blockers.forEach((b) => io.observe(b));
+  }
+
+  // ---------- Revelado al hacer scroll (nunca oculta lo que ya está en pantalla) ----------
+  function initReveal() {
+    if (reducedMotion || !('IntersectionObserver' in window)) return;
+    const groups = ['.firm-intro-content > *', '.principles span', '.services-heading > *', '.corporate-feature', '.practice-item', '.method-title-wrap > .section-kicker', '.method-title-wrap > h2', '.method-steps li',
+      '.team-heading > *', '.team-card', '.differentiators-heading > *', '.differentiators-grid article', '.virtual-advisory-heading > *', '.contact-heading > *', '.contact-card', '.contact-note',
+      '.service-scope-grid > *', '.service-process li'];
+    const limit = innerHeight * 0.98;
+    const targets = [];
+    for (const sel of groups) {
+      const nodes = [...document.querySelectorAll(sel)];
+      nodes.forEach((n, i) => {
+        if (n.getBoundingClientRect().top < limit) return;
+        n.classList.add('scroll-reveal');
+        n.style.setProperty('--reveal-delay', `${Math.min(i, 6) * 60}ms`);
+        targets.push(n);
+      });
+    }
+    if (!targets.length) return;
+    document.documentElement.classList.add('js-reveal');
+    const done = (n) => { n.classList.remove('scroll-reveal', 'is-visible'); n.style.removeProperty('--reveal-delay'); };
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        io.unobserve(e.target);
+        e.target.classList.add('is-visible');
+        // Al terminar se quitan las clases para que las transiciones propias (hover) sigan iguales.
+        setTimeout(() => done(e.target), 900 + (parseInt(e.target.style.getPropertyValue('--reveal-delay'), 10) || 0));
+      }
+    }, { rootMargin: '0px 0px -8% 0px' });
+    targets.forEach((t) => io.observe(t));
   }
 
   // ---------- Configuración pública y Turnstile ----------
@@ -145,14 +229,27 @@
     let widgetId;
     const ctl = { state: 'cargando', token: () => token, reset: () => {} };
     const mark = (v) => { form.dataset.verificacion = v; };
+    // Sin mensaje, la línea de estado se vacía pero conserva su lugar: así el formulario no cambia de altura.
     const setStatus = (text, retry) => {
-      if (!text) { status?.remove(); status = null; return; }
+      if (!text) { status?.replaceChildren(); return; }
       if (!status) {
         status = el('p', { class: 'turnstile-status', role: 'status' });
         field?.after(status);
       }
       status.replaceChildren(text);
       if (retry) status.append(' ', el('button', { type: 'button', class: 'turnstile-retry', text: 'Reintentar verificación', onclick: () => (ctl.sitekey ? mount() : init()) }));
+    };
+    // Turnstile pesa unos 30 KB: el script se descarga cuando el formulario está a 600 px o al primer foco.
+    // La configuración sí se pide al inicio, para que el formulario no cambie de altura mientras alguien navega por anclas.
+    let near;
+    const whenNear = (fn) => {
+      let done = false;
+      const go = () => { if (done) return; done = true; near?.disconnect(); form.removeEventListener('focusin', go); fn(); };
+      form.addEventListener('focusin', go);
+      if ('IntersectionObserver' in window) {
+        near = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) go(); }, { rootMargin: '600px 0px' });
+        near.observe(form);
+      } else go();
     };
     const mount = async () => {
       mark('pendiente');
@@ -186,10 +283,11 @@
       ctl.state = 'cargando';
       setStatus('Preparando verificación de seguridad…');
       getConfig().then((config) => {
-        if (!config.turnstileSiteKey || !slot) { ctl.state = 'apagado'; field?.remove(); setStatus(''); return; }
+        if (!config.turnstileSiteKey || !slot) { ctl.state = 'apagado'; field?.remove(); status?.remove(); status = null; return; }
         ctl.state = 'activo';
         ctl.sitekey = config.turnstileSiteKey;
-        mount();
+        field?.classList.add('is-active');
+        whenNear(mount);
       }).catch(() => {
         ctl.state = 'error';
         mark('error');
@@ -305,8 +403,8 @@
           privacyAccepted: fd.get('privacy') === 'on',
           turnstileToken: ts.token(), source: sourceLabel(),
         });
-        showStatus(status, 'success', ['Mensaje recibido. Conserva tu folio ', el('strong', { text: data.reference }), '.',
-          data.delivery?.email === 'sent' ? ' Enviamos el acuse a tu correo.' : ' La firma responderá al correo proporcionado.']);
+        showStatus(status, 'success', ['Recibimos tu mensaje. Tu folio es ', el('strong', { text: data.reference }), '; consérvalo para cualquier seguimiento.',
+          data.delivery?.email === 'sent' ? ' También te enviamos el acuse por correo.' : ' Una persona del equipo lo revisará y te responderá al correo que nos diste.']);
         form.reset(); clearDraft(KEY); syncCategory();
       } catch (err) {
         showStatus(status, 'error', err.message);
@@ -339,7 +437,7 @@
       month: utcNoon(min.getUTCFullYear(), min.getUTCMonth(), 1),
       date: draft?.extra?.date || '', time: draft?.extra?.time || '',
       recipient: TOPICS[draft?.extra?.recipient] ? draft.extra.recipient : 'erika',
-      availability: {}, loading: 'loading', abort: null,
+      availability: {}, closed: new Set(), loading: 'loading', abort: null,
     };
 
     const monthLabel = el('strong');
@@ -389,7 +487,7 @@
         el('div', { class: 'turnstile-field' }, [el('div', { 'data-turnstile': true }), el('p', { text: 'Verificación segura para proteger este canal contra envíos automatizados.' })]),
         submit,
         status,
-        el('p', { class: 'booking-note', text: 'La solicitud queda registrada dentro del sitio; no abre una app externa. La cita y el enlace de videollamada se confirman por correo. Contacto jurídico: juridicoerikamilla@millabogados.com.' }),
+        el('p', { class: 'booking-note', text: 'Tu solicitud se registra con un folio y el horario queda apartado de forma provisional. Te confirmamos la cita y el enlace por correo o WhatsApp. Contacto jurídico: juridicoerikamilla@millabogados.com.' }),
       ]),
     ]);
 
@@ -422,11 +520,14 @@
         const date = utcNoon(y, m, d);
         const key = iso(date);
         const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
-        const disabled = date < min || date > max || weekend || (state.loading === 'ready' && !(state.availability[key] || []).length);
+        const closed = state.closed.has(key);
+        const disabled = date < min || date > max || weekend || closed || (state.loading === 'ready' && !(state.availability[key] || []).length);
+        const dayName = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date);
         cells.push(el('button', {
-          type: 'button', class: state.date === key ? 'selected' : '', disabled, 'data-key': key,
+          type: 'button', class: [state.date === key ? 'selected' : '', closed ? 'is-closed' : ''].filter(Boolean).join(' ') || false, disabled, 'data-key': key,
           'aria-pressed': String(state.date === key),
-          'aria-label': new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date),
+          'aria-label': closed ? `${dayName}, inhábil` : dayName,
+          title: closed ? 'Día inhábil' : false,
           text: String(d),
           onclick: () => { state.date = key; state.time = ''; status.replaceChildren(); persist(); render(); },
         }));
@@ -465,7 +566,12 @@
         const data = await res.json();
         if (!res.ok || !data.availability) throw new Error('availability');
         state.availability = data.availability;
+        state.closed = new Set(Array.isArray(data.closed) ? data.closed.filter((d) => typeof d === 'string') : []);
         state.loading = 'ready';
+        if (state.closed.has(state.date)) {
+          state.date = ''; state.time = ''; persist();
+          showStatus(status, 'error', 'El día que habías elegido es inhábil; elige otro. Tus datos siguen guardados.');
+        }
         if (state.date && !(data.availability[state.date] || []).includes(state.time)) state.time = '';
       } catch (err) {
         if (err.name === 'AbortError') return;
@@ -514,9 +620,9 @@
           privacyAccepted: fd.get('privacy') === 'on', turnstileToken: ts.token(), source: sourceLabel(),
           relatedParties: fd.get('relatedParties'), thirdPartyDataDeclared: fd.get('thirdPartyDataDeclared') === 'on',
         });
-        showStatus(status, 'success', ['Solicitud registrada con el folio ', el('strong', { text: data.reference }),
-          '. El horario queda reservado provisionalmente y se confirmará al correo proporcionado.',
-          data.delivery?.email === 'sent' ? ' El acuse ya fue enviado por correo.' : '']);
+        showStatus(status, 'success', ['Registramos tu solicitud con el folio ', el('strong', { text: data.reference }),
+          '. Apartamos el horario de forma provisional; te confirmamos la cita y el enlace por correo o WhatsApp.',
+          data.delivery?.email === 'sent' ? ' El acuse ya está en tu correo.' : '']);
         form.reset(); clearDraft(KEY);
         state.date = ''; state.time = ''; state.recipient = 'erika'; recipient.value = 'erika'; renderTopics();
         load();
@@ -534,6 +640,9 @@
   const start = () => {
     initMenu();
     initActiveSection();
+    initHeaderGlass();
+    initActionBar();
+    initReveal();
     initFlourishes();
     initContactForm();
     initBooking();

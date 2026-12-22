@@ -1,9 +1,10 @@
 // MILLA ABOGADOS · Worker de Cloudflare.
 // Sirve el sitio estático de ./public y atiende /api/*: Buzón Jurídico,
-// agenda de asesoría virtual (con Cal.com si está configurado) y configuración pública.
+// agenda de asesoría virtual (con Cal.com si está configurado) y configuración pública. Entrega cada folio
+// al Panel de MILLA por Service Binding (si están el binding PANEL y el secreto MILLA_INTAKE_SECRET).
 // Variables y secretos: ver docs/CLOUDFLARE.md. Ningún secreto vive en el repositorio.
 
-import { handleAdmin, AdminError, cleanup } from './admin.js';
+import { handleAdmin, AdminError, cleanup, avisoPanel, auditarSistema } from './admin.js';
 
 const TZ = 'America/Mexico_City';
 // México no aplica horario de verano desde 2022: Ciudad de México es UTC-6 todo el año.
@@ -61,6 +62,42 @@ const addDays = (isoDate, days) => {
 };
 const isIsoDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
 const isWeekday = (isoDate) => { const day = new Date(`${isoDate}T12:00:00Z`).getUTCDay(); return day !== 0 && day !== 6; };
+
+// Días de descanso obligatorio del artículo 74 de la Ley Federal del Trabajo (texto vigente; la fracción VII se
+// reformó en el DOF del 30-09-2024 para fijar el 1 de octubre). Sólo la ley: aquí no van cierres propios de la firma.
+// La fracción IX (jornada electoral) cae en domingo, que la agenda ya excluye.
+const pad2 = (n) => String(n).padStart(2, '0');
+export function diasInhabiles(year) {
+  const day = (month, d) => `${year}-${pad2(month)}-${pad2(d)}`;
+  // n-ésimo lunes del mes (getUTCDay: domingo 0, lunes 1).
+  const monday = (month, n) => day(month, 1 + ((8 - new Date(Date.UTC(year, month - 1, 1)).getUTCDay()) % 7) + 7 * (n - 1));
+  const list = [
+    day(1, 1), // I. 1 de enero
+    monday(2, 1), // II. primer lunes de febrero
+    monday(3, 3), // III. tercer lunes de marzo
+    day(5, 1), // IV. 1 de mayo
+    day(9, 16), // V. 16 de septiembre
+    monday(11, 3), // VI. tercer lunes de noviembre
+    day(12, 25), // VIII. 25 de diciembre
+  ];
+  // VII. 1 de octubre de cada seis años, cuando corresponde la transmisión del Poder Ejecutivo Federal (2024, 2030…).
+  if (year >= 2024 && (year - 2024) % 6 === 0) list.push(day(10, 1));
+  return list.sort();
+}
+const closedCache = new Map();
+export const isClosedDay = (isoDate) => {
+  const year = Number(isoDate.slice(0, 4));
+  if (!closedCache.has(year)) closedCache.set(year, new Set(diasInhabiles(year)));
+  return closedCache.get(year).has(isoDate);
+};
+// Días inhábiles dentro de un rango (ambos extremos incluidos), para que el calendario los deshabilite.
+export function closedDaysBetween(start, end) {
+  const out = [];
+  for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) {
+    for (const d of diasInhabiles(y)) if (d >= start && d <= end) out.push(d);
+  }
+  return out;
+}
 export const bookingWindow = (now = new Date()) => {
   const today = mxToday(now);
   return { min: addDays(today, 1), max: addDays(today, BOOKING_WINDOW_DAYS) };
@@ -171,6 +208,7 @@ export async function sendEmail(env, { to, subject, text, replyTo }) {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({ from: env.MAIL_FROM, to, subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 180), text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      signal: AbortSignal.timeout(8000),
     });
     return res.ok ? 'sent' : 'failed';
   } catch {
@@ -192,6 +230,7 @@ export async function calFreeSlots(env, recipient, start, end) {
   const params = new URLSearchParams({ eventTypeId: String(calEventId(env, recipient)), start, end, timeZone: TZ });
   const res = await fetch(`https://api.cal.com/v2/slots?${params}`, {
     headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': '2024-09-04' },
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new HttpError(502, 'No fue posible consultar la agenda.');
   const data = await res.json();
@@ -232,6 +271,7 @@ async function calCreateBooking(env, recipient, row) {
         attendee,
         metadata: { folio: row.reference, tema: row.topic.slice(0, 120) },
       }),
+      signal: AbortSignal.timeout(8000),
     });
     const data = await res.json().catch(() => ({}));
     return res.ok && data?.data?.uid ? { status: 'created', uid: String(data.data.uid) } : { status: 'failed', uid: null };
@@ -269,13 +309,24 @@ export async function availability(env, recipient, start, end, now = new Date())
   const result = {};
   if (from > to) return { availability: result, source: calConfigured(env, recipient) ? 'calendar' : 'local' };
   const taken = await takenSlots(env, recipient, from, to);
-  const cal = calConfigured(env, recipient) ? await calFreeSlots(env, recipient, from, to) : null;
+  // Si Cal.com no responde (o tarda más de 8 s), la agenda sigue con los horarios locales y confirmación manual,
+  // igual que cuando Cal.com no está configurado: la reserva atómica en D1 evita choques entre solicitudes del sitio.
+  let cal = null;
+  let calendarUnavailable = false;
+  if (calConfigured(env, recipient)) {
+    try {
+      cal = await calFreeSlots(env, recipient, from, to);
+    } catch (err) {
+      calendarUnavailable = true;
+      console.error('cal_horarios', err?.name === 'TimeoutError' ? 'tiempo agotado' : 'sin respuesta válida');
+    }
+  }
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    if (!isWeekday(d)) continue;
+    if (!isWeekday(d) || isClosedDay(d)) continue;
     const free = SLOTS.filter((t) => !taken.has(`${d} ${t}`) && (!cal || cal[d]?.has(t)));
     if (free.length) result[d] = free;
   }
-  return { availability: result, source: cal ? 'calendar' : 'local' };
+  return { availability: result, source: cal ? 'calendar' : 'local', ...(calendarUnavailable ? { calendarUnavailable: true } : {}) };
 }
 
 async function insertWithReference(env, prefix, buildStatement) {
@@ -292,6 +343,161 @@ async function insertWithReference(env, prefix, buildStatement) {
     }
   }
   throw new HttpError(500, 'No fue posible generar el folio. Intenta de nuevo.');
+}
+
+// ---------- Entrega al Panel de MILLA ----------
+// Cada folio del buzón y de la agenda se envía al Panel (Worker «panel-milla») por un Service Binding, firmado con
+// HMAC-SHA256 y el secreto compartido MILLA_INTAKE_SECRET. D1 del sitio sigue siendo la fuente («outbox»): el
+// resultado queda en panel_status y el cron reintenta lo pendiente. Ver docs/CLOUDFLARE.md.
+const PANEL_URL = 'https://panel-milla.internal/api/intake';
+const PANEL_TIMEOUT_MS = 8000;
+const PANEL_BATCH = 20;
+const PANEL_TABLES = { buzon: 'contact_messages', cita: 'advisory_requests' };
+// Misma condición que los índices parciales de migrations/0004_panel.sql (pendiente o con error, y no suprimido).
+const PANEL_PENDING = "(panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:') AND suppressed_at IS NULL";
+// Una cita cancelada o no confirmada en la bandeja no se envía (el Panel crearía un evento pendiente en un horario ya
+// liberado). Su panel_status no cambia: si se reactiva, el cron la entrega.
+const CITA_VIGENTE = "status NOT IN ('cancelled', 'rejected')";
+const citaCerrada = (status) => status === 'cancelled' || status === 'rejected';
+// Fallos de configuración o de disponibilidad del Panel, no del folio: el cron deja de intentar hasta la siguiente hora.
+const PANEL_CORTE = new Set(['error:401', 'error:404', 'error:503', 'error:red', 'error:tiempo', 'error:interno', 'error:respuesta']);
+const panelCorta = (estado) => PANEL_CORTE.has(estado) || /^error:3\d\d$/.test(estado);
+const ITEM_TYPE = { buzon: 'contact', cita: 'advisory' };
+const panelConfigured = (env) => Boolean(env.PANEL && typeof env.PANEL.fetch === 'function' && env.MILLA_INTAKE_SECRET);
+const isPendingPanel = (status) => status == null || String(status).startsWith('error:');
+
+// La clave HMAC son los bytes UTF-8 del valor de MILLA_INTAKE_SECRET tal como se guardó (no se decodifica de hex).
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+export async function hmacSha256Hex(secret, text) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
+
+// Cuerpo del contrato sitio→Panel. Cadenas vacías cuando no hay dato; nada se completa por inferencia.
+export function panelBody(tipo, row) {
+  const base = {
+    folio: row.reference, tipo, recibido: row.created_at,
+    nombre: row.name || '', correo: row.email || '', telefono: row.phone || '',
+    categoria: '', materia: '', mensaje: '',
+    personas_relacionadas: row.related_parties || '', origen: row.source || '', cita: null,
+  };
+  if (tipo === 'buzon') return { ...base, categoria: row.category || '', materia: row.matter || '', mensaje: row.message || '' };
+  return {
+    ...base,
+    mensaje: row.context || '',
+    cita: { fecha: row.requested_date, hora: row.requested_time, agenda: row.recipient, tema: row.topic || '' },
+  };
+}
+
+// «Entregado» exige el código y el cuerpo del contrato: 201 {"status":"creado"} o 200 {"status":"duplicado"}. Las
+// redirecciones no se siguen (redirect: 'manual'), así una página de acceso que responda 200 no cuenta como entrega.
+async function estadoDeRespuesta(res) {
+  const esperado = res.status === 201 ? 'creado' : res.status === 200 ? 'duplicado' : null;
+  if (!esperado) {
+    try { await res.body?.cancel(); } catch { /* sin cuerpo que descartar */ }
+    // 400 y 413: el Panel no aceptará nunca ese cuerpo. Es definitivo (no empieza con «error:», así que no se reintenta)
+    // y queda en el registro de errores para revisarlo a mano.
+    if (res.status === 400 || res.status === 413) {
+      console.error('panel_rechazo', res.status);
+      return `rechazado:${res.status}`;
+    }
+    return `error:${res.status}`;
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* cuerpo que no es JSON */ }
+  return data?.status === esperado ? 'entregado' : 'error:respuesta';
+}
+
+// Si mientras se enviaba el folio se suprimió (ARCO) o la cita se canceló en la bandeja, quien lo hizo no vio el
+// aviso de borrarlo en el Panel. Se anota el resultado y queda el aviso en la bitácora del folio.
+async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualizado) {
+  const row = await env.DB.prepare(`SELECT suppressed_at, status FROM ${table} WHERE reference = ?1`).bind(referencia).first();
+  if (!row) return;
+  let aviso = null;
+  if (row.suppressed_at) {
+    if (!actualizado) {
+      await env.DB.prepare(
+        `UPDATE ${table} SET panel_status = ?1, panel_at = ?2 WHERE reference = ?3 AND (panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:')`,
+      ).bind(estado, new Date().toISOString(), referencia).run();
+    }
+    aviso = avisoPanel(estado, referencia, 'supresion');
+  } else if (tipo === 'cita' && citaCerrada(row.status)) {
+    aviso = avisoPanel(estado, referencia, 'cancelacion');
+  }
+  if (aviso) await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia, `Entrega simultánea al cambio en la bandeja. Falta: ${aviso}`);
+}
+
+// Entrega un folio. Devuelve 'entregado', 'error:<código>', 'sin_configurar' u 'omitido'. Nunca lanza: un fallo
+// aquí no debe romper la respuesta al visitante ni el cron. Los registros no llevan datos personales.
+export async function entregarAlPanel(env, referencia, tipo) {
+  const table = PANEL_TABLES[tipo];
+  if (!table || !panelConfigured(env)) return 'sin_configurar';
+  try {
+    const row = await env.DB.prepare(`SELECT * FROM ${table} WHERE reference = ?1`).bind(referencia).first();
+    // Una fila suprimida (ARCO) nunca se entrega; una ya entregada u omitida no se repite.
+    if (!row || row.suppressed_at || !isPendingPanel(row.panel_status)) return 'omitido';
+    if (tipo === 'cita' && citaCerrada(row.status)) return 'omitido';
+    const cuerpo = JSON.stringify(panelBody(tipo, row));
+    const fecha = String(Math.floor(Date.now() / 1000));
+    const firma = await hmacSha256Hex(env.MILLA_INTAKE_SECRET, `${fecha}.${cuerpo}`);
+    let estado;
+    try {
+      const res = await env.PANEL.fetch(PANEL_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-fecha': fecha, 'x-firma': firma },
+        body: cuerpo,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(PANEL_TIMEOUT_MS),
+      });
+      // 201 = creado; 200 = el folio ya existía en el Panel (duplicado). Los dos cuentan como entregado.
+      estado = await estadoDeRespuesta(res);
+    } catch (err) {
+      estado = err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red';
+    }
+    const upd = await env.DB.prepare(
+      `UPDATE ${table} SET panel_status = ?1, panel_at = ?2 WHERE reference = ?3 AND ${PANEL_PENDING}`,
+    ).bind(estado, new Date().toISOString(), referencia).run();
+    try {
+      await revisarTrasEntrega(env, table, tipo, referencia, estado, Boolean(upd?.meta?.changes));
+    } catch (err) {
+      console.error('panel_revision', tipo, err?.name || '');
+    }
+    if (estado !== 'entregado') console.error('panel_entrega', tipo, estado);
+    return estado;
+  } catch (err) {
+    console.error('panel_entrega', tipo, 'error:interno', err?.name || '');
+    return 'error:interno';
+  }
+}
+
+// Tras guardar un folio: entrega en segundo plano (ctx.waitUntil) para no demorar la respuesta.
+function queuePanel(ctx, env, referencia, tipo) {
+  if (!panelConfigured(env)) return;
+  const pending = entregarAlPanel(env, referencia, tipo);
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(pending);
+}
+
+// Cron: reintenta hasta 20 folios pendientes o con error. Primero los nunca intentados y luego los de intento más
+// antiguo, para que un folio que siempre falla no bloquee a los demás. Si el Panel está apagado, no responde, rechaza
+// la firma (401), no tiene la ruta (404) o contesta algo fuera del contrato, se detiene y espera a la siguiente corrida.
+export async function reintentarPanel(env, limite = PANEL_BATCH) {
+  const resumen = { intentos: 0, entregados: 0 };
+  if (!panelConfigured(env)) return resumen;
+  const { results } = await env.DB.prepare(
+    `SELECT reference, tipo FROM (
+       SELECT reference, 'buzon' AS tipo, panel_at, created_at FROM contact_messages WHERE ${PANEL_PENDING}
+       UNION ALL
+       SELECT reference, 'cita' AS tipo, panel_at, created_at FROM advisory_requests WHERE ${PANEL_PENDING} AND ${CITA_VIGENTE})
+     ORDER BY panel_at IS NOT NULL, panel_at, created_at LIMIT ?1`,
+  ).bind(limite).all();
+  for (const r of results || []) {
+    const estado = await entregarAlPanel(env, r.reference, r.tipo);
+    resumen.intentos++;
+    if (estado === 'entregado') resumen.entregados++;
+    else if (panelCorta(estado)) break;
+  }
+  return resumen;
 }
 
 // ---------- Validación ----------
@@ -315,7 +521,7 @@ function validateCommon(body) {
 }
 
 // ---------- Rutas ----------
-async function handleContact(request, env, url) {
+async function handleContact(request, env, url, ctx) {
   assertSameOrigin(request, url);
   const body = await readJson(request);
   const common = validateCommon(body);
@@ -340,6 +546,7 @@ async function handleContact(request, env, url) {
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, 'nuevo')`,
   ).bind(ref, createdAt, category, matter, common.name, common.email, common.phone, message, common.relatedParties,
     common.thirdPartyDataDeclared ? 1 : 0, common.source, hash));
+  queuePanel(ctx, env, reference, 'buzon');
 
   const firmText = [
     `Folio: ${reference}`, `Tipo: ${category}`, matter ? `Materia: ${matter}` : null,
@@ -371,10 +578,11 @@ async function handleAdvisoryGet(env, url) {
     throw new HttpError(400, 'Rango inválido.');
   }
   const data = await availability(env, recipient, start, end);
-  return json(200, { ok: true, ...data }, { 'cache-control': 'no-store' });
+  // Días de descanso obligatorio dentro del rango pedido, para que el calendario los muestre deshabilitados.
+  return json(200, { ok: true, ...data, closed: closedDaysBetween(start, end) }, { 'cache-control': 'no-store' });
 }
 
-async function handleAdvisoryPost(request, env, url) {
+async function handleAdvisoryPost(request, env, url, ctx) {
   assertSameOrigin(request, url);
   const body = await readJson(request);
   const common = validateCommon(body);
@@ -392,13 +600,16 @@ async function handleAdvisoryPost(request, env, url) {
       || requestedDate < win.min || requestedDate > win.max) {
     throw new HttpError(400, 'Selecciona una fecha y un horario disponibles.');
   }
+  if (isClosedDay(requestedDate)) {
+    throw new HttpError(400, 'Ese día es de descanso obligatorio por ley (artículo 74 de la Ley Federal del Trabajo). Elige otra fecha; tus datos permanecen guardados.');
+  }
 
   const ts = await verifyTurnstile(env, body.turnstileToken, request, 'cita');
   if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
 
   const hash = await ipHash(request, env);
   await enforceRateLimit(env, 'advisory_requests', hash);
-  const { availability: free } = await availability(env, recipient, requestedDate, requestedDate);
+  const { availability: free, calendarUnavailable } = await availability(env, recipient, requestedDate, requestedDate);
   if (!(free[requestedDate] || []).includes(requestedTime)) {
     throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
   }
@@ -421,15 +632,21 @@ async function handleAdvisoryPost(request, env, url) {
     throw err;
   }
   if (!reference) throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
+  queuePanel(ctx, env, reference, 'cita');
 
   const row = { reference, recipient, topic, requestedDate, requestedTime, name: common.name, email: common.email, phone: common.phone };
-  const cal = calConfigured(env, recipient) ? await calCreateBooking(env, recipient, row) : { status: 'not_configured', uid: null };
+  // Si Cal.com no respondió al consultar horarios, no se intenta la reserva: queda para confirmar a mano.
+  const cal = !calConfigured(env, recipient) ? { status: 'not_configured', uid: null }
+    : calendarUnavailable ? { status: 'sin_consulta', uid: null }
+      : await calCreateBooking(env, recipient, row);
   const when = `${requestedDate} · ${requestedTime} h (Ciudad de México)`;
   const firmText = [
     `Folio: ${reference}`, `Atención: ${RECIPIENTS[recipient]}`, `Tema: ${topic}`, `Horario solicitado: ${when}`,
     `Nombre: ${common.name}`, `Correo: ${common.email}`, common.phone ? `Teléfono: ${common.phone}` : null,
     common.relatedParties ? `Personas o empresas relacionadas: ${common.relatedParties}` : null,
-    `Cal.com: ${cal.status === 'created' ? `reserva creada (${cal.uid}); confírmala en Cal.com` : cal.status === 'failed' ? 'no se pudo crear la reserva; confirmar manualmente' : 'sin conexión configurada; confirmar manualmente'}`,
+    `Cal.com: ${cal.status === 'created' ? `reserva creada (${cal.uid}); confírmala en Cal.com`
+      : cal.status === 'sin_consulta' ? 'no respondió al consultar horarios y no se creó la reserva. Este horario no se comparó con tu calendario: verifica que esté libre antes de confirmar'
+        : cal.status === 'failed' ? 'no se pudo crear la reserva; confirmar manualmente' : 'sin conexión configurada; confirmar manualmente'}`,
     `Origen: ${common.source}`, '', context,
   ].filter((x) => x !== null).join('\n');
   const ackText = [
@@ -450,7 +667,7 @@ async function handleAdvisoryPost(request, env, url) {
   return json(201, { ok: true, reference, delivery: { email: ack } });
 }
 
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, ctx) {
   const { pathname } = url;
   const method = request.method;
   if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking });
@@ -459,11 +676,11 @@ async function handleApi(request, env, url) {
   }
   if (pathname === '/api/contact') {
     if (method !== 'POST') return json(405, { ok: false, message: 'Método no permitido.' }, { allow: 'POST' });
-    return handleContact(request, env, url);
+    return handleContact(request, env, url, ctx);
   }
   if (pathname === '/api/advisory') {
     if (method === 'GET') return handleAdvisoryGet(env, url);
-    if (method === 'POST') return handleAdvisoryPost(request, env, url);
+    if (method === 'POST') return handleAdvisoryPost(request, env, url, ctx);
     return json(405, { ok: false, message: 'Método no permitido.' }, { allow: 'GET, POST' });
   }
   return json(404, { ok: false, message: 'Recurso no encontrado.' });
@@ -514,7 +731,7 @@ export function withSecurityHeaders(response, url, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (env.SITE_HOST && url.hostname === `www.${env.SITE_HOST}`) {
       url.hostname = env.SITE_HOST;
@@ -524,7 +741,7 @@ export default {
     let response;
     if (url.pathname.startsWith('/api/')) {
       try {
-        response = await handleApi(request, env, url);
+        response = await handleApi(request, env, url, ctx);
       } catch (err) {
         if (err instanceof HttpError || err instanceof AdminError) response = json(err.status, { ok: false, message: err.message });
         else {
@@ -537,8 +754,9 @@ export default {
     }
     return withSecurityHeaders(response, url, env);
   },
-  // Limpieza de datos técnicos cada hora (ver triggers.crons en wrangler.jsonc).
+  // Cada hora (ver triggers.crons en wrangler.jsonc): limpieza de datos técnicos y reintento de lo que no llegó al Panel.
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(cleanup(env).catch((err) => console.error('limpieza_fallida', err?.message || err)));
+    ctx.waitUntil(reintentarPanel(env).catch((err) => console.error('panel_reintento', err?.name || 'error')));
   },
 };

@@ -87,6 +87,32 @@ async function body(request) {
   throw new AdminError(400, 'No fue posible leer la solicitud.');
 }
 
+// Entrega al Panel de MILLA (src/worker.js guarda el resultado en panel_status). Un 400, 401, 404 o 503 del Panel es
+// un rechazo antes de escribir; cualquier otro error (tiempo agotado, red, 5xx, respuesta inesperada) pudo haber
+// creado el registro allá aunque aquí no se confirmara.
+const PANEL_NO_LLEGO = new Set(['error:400', 'error:401', 'error:404', 'error:503']);
+const panelQuizas = (s) => typeof s === 'string' && s.startsWith('error:') && !PANEL_NO_LLEGO.has(s);
+// Qué hay que hacer a mano en el Panel cuando aquí se suprime un folio o se cancela una cita. null si nada.
+export function avisoPanel(panelStatus, reference, motivo) {
+  const suprimir = motivo === 'supresion';
+  if (panelStatus === 'entregado') {
+    return suprimir
+      ? `Suprime también en el Panel de MILLA el cliente y la tarea o el evento con el folio ${reference}: ya se habían entregado.`
+      : `Cancela también en el Panel de MILLA el evento de Agenda con el folio ${reference}: ya se había entregado como pendiente de confirmar.`;
+  }
+  if (panelQuizas(panelStatus)) {
+    return `El envío al Panel de MILLA del folio ${reference} no se confirmó y pudo haber llegado: búscalo ahí por el folio y, si aparece, ${
+      suprimir ? 'suprime el cliente y la tarea o el evento' : 'cancela el evento de Agenda'}.`;
+  }
+  return null;
+}
+
+// Bitácora de la bandeja para avisos del sistema (sin usuario), por ejemplo una entrega al Panel que coincidió con
+// una supresión o una cancelación.
+export async function auditarSistema(env, action, itemType, reference, detail) {
+  await audit(env, null, action, itemType, reference, detail);
+}
+
 async function audit(env, userId, action, itemType = null, reference = null, detail = null) {
   await env.DB.prepare('INSERT INTO admin_audit (at, user_id, action, item_type, reference, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
     .bind(now(), userId, action, itemType, reference, detail).run();
@@ -252,8 +278,16 @@ async function setStatus(request, env, user) {
     throw new AdminError(409, reviving ? 'Ese horario ya lo ocupa otra cita vigente.' : 'El folio cambió mientras tanto. Vuelve a abrirlo.');
   }
   const label = (v) => (own(STATUSES[type], v) ? STATUSES[type][v] : v);
-  await audit(env, user.id, 'estado', type, reference, `${label(row.status)} → ${label(status)}`);
-  return json(200, { ok: true, status });
+  // Una cita cancelada o no confirmada aquí que ya estaba (o pudo estar) en el Panel sigue allá como pendiente:
+  // el contrato no prevé actualizaciones, así que se dice qué hacer y queda en la bitácora del folio.
+  const pendientes = [];
+  const cierra = (v) => v === 'cancelled' || v === 'rejected';
+  if (type === 'advisory' && cierra(status) && !cierra(row.status)) {
+    const aviso = avisoPanel(row.panel_status, reference, 'cancelacion');
+    if (aviso) pendientes.push(aviso);
+  }
+  await audit(env, user.id, 'estado', type, reference, `${label(row.status)} → ${label(status)}${pendientes.length ? ` · Falta: ${pendientes.join(' ')}` : ''}`);
+  return json(200, { ok: true, status, pendientes });
 }
 
 async function addNote(request, env, user) {
@@ -377,6 +411,9 @@ async function suppress(request, env, user, tools) {
   if (row.email_status && /sent/.test(row.email_status)) pendientes.push(`Borra del buzón de la firma los correos con el folio ${reference}.`);
   else pendientes.push(`Si recibiste correos con el folio ${reference}, bórralos del buzón de la firma.`);
   if (cal === 'fallo') pendientes.push('Cancela a mano la reserva en Cal.com: la cancelación automática falló.');
+  // Lo que ya llegó (o pudo llegar) al Panel de MILLA no se borra desde aquí; a partir de ahora el folio ya no se envía.
+  const panel = avisoPanel(row.panel_status, reference, 'supresion');
+  if (panel) pendientes.push(panel);
   await audit(env, user.id, 'supresión de datos', type, reference, `${reason}${cal === 'cancelada' ? ' · reserva de Cal.com cancelada' : ''}${cal === 'fallo' ? ' · Cal.com pendiente' : ''}`);
   return json(200, { ok: true, pendientes });
 }

@@ -1,5 +1,5 @@
 // MILLA ABOGADOS en Cloudflare Workers: sitio estático (./public) + API (/api/*) + D1.
-// Secretos (no van aquí): TURNSTILE_SECRET, RESEND_API_KEY, CAL_API_KEY, HASH_SALT. Ver docs/CLOUDFLARE.md.
+// Secretos (no van aquí): TURNSTILE_SECRET, RESEND_API_KEY, CAL_API_KEY, HASH_SALT, MILLA_INTAKE_SECRET. Ver docs/CLOUDFLARE.md.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "millabogados",
@@ -22,6 +22,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Conexión con el Panel de MILLA (Worker «panel-milla», misma cuenta): cada folio del buzón y de la agenda se entrega
+  // por este binding a /api/intake, firmado con el secreto MILLA_INTAKE_SECRET (el mismo en los dos Workers).
+  // Sin ese secreto no se envía nada y los folios quedan pendientes en D1. No usar la instancia de Castorena.
+  "services": [{ "binding": "PANEL", "service": "panel-milla" }],
   "vars": {
     // Dominio final: el sitio solo se indexa ahí; www redirige a este dominio.
     "SITE_HOST": "millabogados.mx",
@@ -39,6 +43,7 @@
   // Registros: sólo los mensajes de error del propio Worker. Sin registro por visita, que incluiría la IP
   // y el navegador de cada persona (ver Aviso de Privacidad, sección 06).
   "observability": { "logs": { "enabled": true, "invocation_logs": false } },
-  // Limpieza cada hora de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas).
+  // Cada hora: limpieza de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas)
+  // y reintento de hasta 20 folios que no llegaron al Panel.
   "triggers": { "crons": ["7 * * * *"] }
 }

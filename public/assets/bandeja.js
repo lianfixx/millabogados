@@ -20,9 +20,17 @@
     advisory: { pending: 'Por confirmar', confirmed: 'Confirmada', rejected: 'No confirmada', cancelled: 'Cancelada', completed: 'Realizada', no_show: 'No asistió' },
   };
   const RECIPIENT = { erika: 'Abogada Titular', socios: 'Socio Director', ambos: 'Coordinación conjunta' };
+  // Resultado de la entrega al Panel de MILLA (ver src/worker.js, panel_status).
+  const panelText = (status, at) => {
+    if (!status) return 'Pendiente de enviar';
+    if (status === 'entregado') return `Registrado${at ? ' · ' + dt(at) : ''}`;
+    if (status.startsWith('rechazado:')) return 'El Panel no lo aceptó: regístralo a mano';
+    if (status.startsWith('omitido')) return 'No se envió';
+    return 'Se reintentará en la próxima hora';
+  };
   const FIELDS = {
-    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['suppressed_at', 'Datos suprimidos']],
-    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['suppressed_at', 'Datos suprimidos']],
+    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['suppressed_at', 'Datos suprimidos']],
+    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['suppressed_at', 'Datos suprimidos']],
   };
   const SESSION_ENDED = 'sesión';
 
@@ -175,7 +183,7 @@
     if (seq !== state.detailSeq || type !== state.type) return;
     const still = () => seq === state.detailSeq && type === state.type;
     const it = data.item;
-    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: dt(it.suppressed_at) };
+    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: dt(it.suppressed_at), panel: panelText(it.panel_status, it.panel_at) };
     const dl = el('dl');
     for (const [k, name] of FIELDS[type]) if (values[k]) dl.append(el('dt', { text: name }), el('dd', { text: values[k] }));
     const suppressed = Boolean(it.suppressed_at);
@@ -184,7 +192,12 @@
     const smsg = el('p', { class: 'msg', role: 'status' });
     const save = el('button', { type: 'button', class: 'primary', text: 'Guardar estado', disabled: suppressed, 'data-focus': 'save', onclick: async () => {
       save.disabled = true; smsg.textContent = '';
-      try { await api('/api/admin/item/status', { method: 'POST', body: { type, ref, status: sel.value } }); refresh(); if (still()) await open(ref, { text: 'Estado guardado.', focus: 'save' }); }
+      try {
+        const r = await api('/api/admin/item/status', { method: 'POST', body: { type, ref, status: sel.value } });
+        refresh();
+        const todo = (r.pendientes || []).join(' ');
+        if (still()) await open(ref, { text: `Estado guardado.${todo ? ' Falta: ' + todo : ''}`, focus: 'save' });
+      }
       catch (err) { if (!quiet(err)) say(smsg, 'err', err.message); save.disabled = false; }
     } });
     const note = el('textarea', { id: 'detail-note', rows: 3, maxlength: 4000, disabled: suppressed, placeholder: 'Nota interna: llamada, respuesta enviada, próximos pasos…' });
