@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>Bandeja · MILLA ABOGADOS</title>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#1f2a37"/>
+<link rel="preload" href="/fonts/manrope-400.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>
+<link rel="stylesheet" href="/assets/bandeja.css"/>
+<link rel="icon" href="/favicon.ico" sizes="any"/>
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
+<script src="/assets/bandeja.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#principal">Saltar al contenido</a>
+<header class="top">
+  <a class="brand" href="/" aria-label="Ir al sitio de MILLA ABOGADOS"><img src="/milla-logo-transparent.png" alt="" width="40" height="42"/><span>Bandeja</span></a>
+  <div class="who" data-who hidden><span data-who-name></span><button type="button" class="link" data-open-account>Mi cuenta</button><button type="button" class="link" data-logout>Salir</button></div>
+</header>
+
+<main id="principal" tabindex="-1">
+  <section class="login" data-login hidden aria-labelledby="login-title">
+    <h1 id="login-title">Entrar a la bandeja</h1>
+    <p>Consultas del Buzón Jurídico y solicitudes de asesoría virtual. Acceso sólo para el equipo de la firma.</p>
+    <form data-login-form novalidate>
+      <label for="login-email">Correo</label>
+      <input id="login-email" name="email" type="email" autocomplete="username" required/>
+      <label for="login-password">Contraseña</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required minlength="12"/>
+      <div class="turnstile-field"><div data-turnstile></div></div>
+      <button type="submit" class="primary">Entrar</button>
+      <p class="msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="app" data-app hidden>
+    <p class="sr" role="status" aria-live="polite" data-announce></p>
+    <div class="tabs" role="tablist" aria-label="Bandejas">
+      <button type="button" role="tab" id="tab-contact" aria-controls="panel-list" aria-selected="true" data-tab="contact">Mensajes <b data-count="contact"></b></button>
+      <button type="button" role="tab" id="tab-advisory" aria-controls="panel-list" aria-selected="false" data-tab="advisory">Citas <b data-count="advisory"></b></button>
+    </div>
+    <div class="toolbar">
+      <label class="sr" for="filter-status">Estado</label>
+      <select id="filter-status" data-status></select>
+      <label class="sr" for="filter-q">Buscar</label>
+      <input id="filter-q" type="search" placeholder="Buscar por nombre, correo, folio o texto" data-q/>
+      <a class="secondary" data-export href="#">Descargar Excel (CSV)</a>
+    </div>
+    <div class="split">
+      <div id="panel-list" class="list" role="tabpanel" aria-labelledby="tab-contact" data-list></div>
+      <article class="detail" data-detail tabindex="-1"><p class="empty">Elige un mensaje o una cita para ver el detalle.</p></article>
+    </div>
+  </section>
+
+  <dialog class="account" data-account aria-labelledby="account-title">
+    <form method="dialog" class="close-row"><button class="link" aria-label="Cerrar">Cerrar</button></form>
+    <h2 id="account-title">Mi cuenta</h2>
+    <form data-password-form novalidate>
+      <h3>Cambiar contraseña</h3>
+      <label for="pw-current">Contraseña actual</label>
+      <input id="pw-current" name="current" type="password" autocomplete="current-password" required/>
+      <label for="pw-next">Contraseña nueva (12 caracteres o más, con letras y números)</label>
+      <input id="pw-next" name="next" type="password" autocomplete="new-password" required minlength="12"/>
+      <button type="submit" class="primary">Guardar contraseña</button>
+      <p class="msg" role="status" aria-live="polite"></p>
+    </form>
+    <section data-users hidden>
+      <h3>Cuentas del equipo</h3>
+      <ul data-users-list></ul>
+      <p class="msg" role="status" aria-live="polite" data-users-msg></p>
+      <form data-user-form novalidate>
+        <label for="u-name">Nombre</label><input id="u-name" name="name" required/>
+        <label for="u-email">Correo</label><input id="u-email" name="email" type="email" required/>
+        <label for="u-pw">Contraseña inicial (compártela en persona, no por chat)</label><input id="u-pw" name="password" type="text" required minlength="12" autocomplete="off"/>
+        <button type="submit" class="secondary">Agregar cuenta</button>
+        <p class="msg" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </dialog>
+</main>
+</body>
+</html>

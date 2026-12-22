@@ -48,9 +48,13 @@ Comprobar después: `/`, `/servicios/fiscal`, `/aviso-de-privacidad`, `/api/conf
 
 `npm test` (Node 22.13+; 13 pruebas con D1 simulada en `node:sqlite`), `npm run check` (sintaxis y `wrangler deploy --dry-run`), `npx wrangler dev` para probar en local (`npm run db:migrate:local` antes).
 
+## Bandeja privada (`/bandeja`)
+
+Lectura y seguimiento de mensajes y citas para el equipo: lista con filtros y búsqueda, detalle, cambio de estado, notas internas, historial de cambios y descarga en CSV para Excel. Acceso con correo y contraseña (PBKDF2-SHA256, 100 000 iteraciones), cookie `HttpOnly`, `Secure`, `SameSite=Strict` de 12 horas, bloqueo de 15 minutos tras 8 intentos fallidos y bitácora en `admin_audit`. El titular agrega o desactiva cuentas desde «Mi cuenta». Cancelar o rechazar una cita libera su horario. La primera cuenta se crea desde el Box (no hay registro público).
+
 ## Límites conocidos
 
 - No hay enlace de autogestión de citas (reprogramar o cancelar); se pide por correo citando el folio.
-- Lectura de consultas y citas: la bandeja privada `/bandeja` está construida y probada, pendiente de publicar.
+- No hay recuperación de contraseña por correo hasta configurar Resend; el titular puede crear otra cuenta o restablecerla desde el Box.
 - No se envían acuses por WhatsApp: se quitó la casilla porque no existe integración con Meta.
 - La conversión de husos asume Ciudad de México en UTC-6 todo el año (sin horario de verano desde 2022).

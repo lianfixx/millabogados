@@ -7,6 +7,9 @@
 .service-next .section-kicker{color:#74511a}
 .service-page-notice{color:#5f6b78}
 .footer-links span{color:#8b97a3}
+.contact-primary p{color:#2b2a20}
+.legal-inbox-copy .section-kicker{color:var(--gold)}
+.turnstile-retry{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 [hidden]{display:none!important}
 ::selection{background:var(--gold);color:var(--navy)}
 :focus-visible{outline:2px solid var(--gold-dark);outline-offset:3px}

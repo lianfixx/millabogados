@@ -3,6 +3,8 @@
 // agenda de asesoría virtual (con Cal.com si está configurado) y configuración pública.
 // Variables y secretos: ver docs/CLOUDFLARE.md. Ningún secreto vive en el repositorio.
 
+import { handleAdmin, AdminError, cleanup } from './admin.js';
+
 const TZ = 'America/Mexico_City';
 // México no aplica horario de verano desde 2022: Ciudad de México es UTC-6 todo el año.
 const MX_OFFSET = '-06:00';
@@ -70,7 +72,19 @@ async function sha256Hex(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 const clientIp = (request) => request.headers.get('cf-connecting-ip') || '';
-const ipHash = async (request, env) => (await sha256Hex(`${env.HASH_SALT || 'millabogados'}|${clientIp(request)}`)).slice(0, 32);
+// Las direcciones IPv6 se agrupan por su prefijo /64 (lo normal es que una conexión tenga todo ese bloque),
+// para que no baste cambiar de dirección dentro del mismo bloque para evadir los límites.
+const ipKey = (ip) => {
+  if (!ip.includes(':')) return ip;
+  const [head] = ip.split('%');
+  const parts = head.split('::');
+  const left = parts[0] ? parts[0].split(':') : [];
+  const right = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
+  const full = parts.length > 1 ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return full.slice(0, 4).map((h) => (h || '0').toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
+};
+// Huella seudonimizada (SHA-256 con sal secreta) de la conexión; sin HASH_SALT se usa una sal fija, sólo en pruebas.
+const ipHash = async (request, env) => (await sha256Hex(`${env.HASH_SALT || 'millabogados'}|${ipKey(clientIp(request))}`)).slice(0, 32);
 
 const FOLIO_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function makeReference(prefix, now = new Date()) {
@@ -102,28 +116,49 @@ function assertSameOrigin(request, url) {
 
 // ---------- Servicios externos ----------
 // Valida el token de Turnstile en el servidor: éxito, acción del formulario y dominio donde se resolvió.
+// Las claves de prueba oficiales de Cloudflare responden con el dominio example.com y sin acción.
+const TEST_SECRETS = new Set(['1x0000000000000000000000000000000AA', '2x0000000000000000000000000000000AA', '3x0000000000000000000000000000000AA']);
 export async function verifyTurnstile(env, token, request, expectedAction) {
   if (!env.TURNSTILE_SECRET) return { ok: true, skipped: true };
-  if (!token || typeof token !== 'string' || token.length > 2048) return { ok: false };
+  if (!token || typeof token !== 'string' || token.length > 2048) return { ok: false, codes: ['missing-input-response'] };
+  const host = new URL(request.url).hostname;
+  // Las claves de prueba sólo valen con la marca explícita TURNSTILE_TEST_MODE=1 (wrangler dev o pruebas); nunca en
+  // un Worker publicado, donde aceptarían el token público XXXX.DUMMY.TOKEN.XXXX.
+  const testing = TEST_SECRETS.has(env.TURNSTILE_SECRET);
+  if (testing && env.TURNSTILE_TEST_MODE !== '1') {
+    console.error('turnstile_config', 'clave de prueba sin TURNSTILE_TEST_MODE');
+    return { ok: false, unavailable: true };
+  }
   const body = new FormData();
   body.append('secret', env.TURNSTILE_SECRET);
   body.append('response', token);
   body.append('idempotency_key', crypto.randomUUID());
   const ip = clientIp(request);
   if (ip) body.append('remoteip', ip);
+  let data;
   try {
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST', body, signal: AbortSignal.timeout(8000),
     });
-    const data = await res.json();
-    if (data.success !== true) return { ok: false, codes: data['error-codes'] || [] };
-    const host = new URL(request.url).hostname;
-    if (data.hostname && data.hostname !== host) return { ok: false, codes: ['hostname-mismatch'] };
-    if (expectedAction && data.action && data.action !== expectedAction) return { ok: false, codes: ['action-mismatch'] };
-    return { ok: true };
+    data = await res.json();
   } catch {
     return { ok: false, unavailable: true };
   }
+  const codes = Array.isArray(data?.['error-codes']) ? data['error-codes'] : [];
+  if (data?.success !== true) {
+    if (codes.includes('missing-input-secret') || codes.includes('invalid-input-secret')) {
+      console.error('turnstile_config', codes.join(','));
+      return { ok: false, unavailable: true, codes };
+    }
+    if (codes.includes('internal-error')) return { ok: false, unavailable: true, codes };
+    console.warn('turnstile_rechazo', codes.join(',') || 'sin código');
+    return { ok: false, codes };
+  }
+  if (!testing) {
+    if (data.hostname !== host) { console.warn('turnstile_rechazo', 'hostname-mismatch'); return { ok: false, codes: ['hostname-mismatch'] }; }
+    if (expectedAction && data.action !== expectedAction) { console.warn('turnstile_rechazo', 'action-mismatch'); return { ok: false, codes: ['action-mismatch'] }; }
+  }
+  return { ok: true };
 }
 
 const TURNSTILE_FAILED = 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.';
@@ -165,6 +200,22 @@ export async function calFreeSlots(env, recipient, start, end) {
     out[date] = new Set((slots || []).map((s) => String(typeof s === 'string' ? s : s.start).slice(11, 16)));
   }
   return out;
+}
+
+// Cancela una reserva en Cal.com (supresión de datos). Devuelve 'cancelada', 'fallo' o 'sin_conexion'.
+async function calCancelBooking(env, uid, reason) {
+  if (!env.CAL_API_KEY) return 'fallo';
+  try {
+    const res = await fetch(`https://api.cal.com/v2/bookings/${encodeURIComponent(uid)}/cancel`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': '2024-08-13', 'content-type': 'application/json' },
+      body: JSON.stringify({ cancellationReason: reason }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? 'cancelada' : 'fallo';
+  } catch {
+    return 'fallo';
+  }
 }
 
 async function calCreateBooking(env, recipient, row) {
@@ -231,7 +282,8 @@ async function insertWithReference(env, prefix, buildStatement) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const reference = makeReference(prefix);
     try {
-      await buildStatement(reference).run();
+      const result = await buildStatement(reference).run();
+      if (result?.meta && result.meta.changes === 0) return null;
       return reference;
     } catch (err) {
       const msg = String(err?.message || err);
@@ -243,8 +295,10 @@ async function insertWithReference(env, prefix, buildStatement) {
 }
 
 // ---------- Validación ----------
+// Canal por el que llegó la persona: sólo categorías fijas, nunca texto libre (ver Aviso de Privacidad, sección 02).
+const SOURCES = new Set(['Directo', 'Google', 'Instagram', 'LinkedIn', 'WhatsApp', 'TikTok', 'Referencia web', 'Otro']);
 function validateCommon(body) {
-  if (body.company) throw new HttpError(400, 'No fue posible registrar la solicitud.'); // campo trampa
+  if (body.sitio || body.company) throw new HttpError(400, 'No fue posible registrar la solicitud.'); // campo trampa
   const name = oneLine(body.name, 120);
   const email = oneLine(body.email, 180).toLowerCase();
   const phone = oneLine(body.phone, 40);
@@ -256,7 +310,7 @@ function validateCommon(body) {
     name, email, phone,
     relatedParties: cleanText(body.relatedParties, 1500),
     thirdPartyDataDeclared: body.thirdPartyDataDeclared === true,
-    source: oneLine(body.source, 80) || 'Directo',
+    source: SOURCES.has(body.source) ? body.source : 'Otro',
   };
 }
 
@@ -353,15 +407,20 @@ async function handleAdvisoryPost(request, env, url) {
   let reference;
   try {
     reference = await insertWithReference(env, 'CITA', (ref) => env.DB.prepare(
+      // Reserva atómica: sólo inserta si nadie ocupa ese horario en las agendas afectadas
+      // («ambos» ocupa la de la Abogada Titular y la del Socio Director).
       `INSERT INTO advisory_requests (reference, created_at, recipient, topic, requested_date, requested_time, name, email, phone,
         context, related_parties, third_party_declared, privacy_accepted, source, ip_hash, status)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?12, ?13, 'pending')`,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?12, ?13, 'pending'
+       WHERE NOT EXISTS (SELECT 1 FROM advisory_requests WHERE requested_date = ?5 AND requested_time = ?6
+         AND status IN ('pending','confirmed') AND (recipient = ?3 OR recipient = 'ambos' OR ?3 = 'ambos'))`,
     ).bind(ref, createdAt, recipient, topic, requestedDate, requestedTime, common.name, common.email, common.phone,
       context, common.relatedParties, common.source, hash));
   } catch (err) {
     if (/UNIQUE/i.test(String(err?.message || err))) throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
     throw err;
   }
+  if (!reference) throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
 
   const row = { reference, recipient, topic, requestedDate, requestedTime, name: common.name, email: common.email, phone: common.phone };
   const cal = calConfigured(env, recipient) ? await calCreateBooking(env, recipient, row) : { status: 'not_configured', uid: null };
@@ -394,6 +453,7 @@ async function handleAdvisoryPost(request, env, url) {
 async function handleApi(request, env, url) {
   const { pathname } = url;
   const method = request.method;
+  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking });
   if (pathname === '/api/config' && method === 'GET') {
     return json(200, { turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || '') : '' }, { 'cache-control': 'public, max-age=300' });
   }
@@ -466,7 +526,7 @@ export default {
       try {
         response = await handleApi(request, env, url);
       } catch (err) {
-        if (err instanceof HttpError) response = json(err.status, { ok: false, message: err.message });
+        if (err instanceof HttpError || err instanceof AdminError) response = json(err.status, { ok: false, message: err.message });
         else {
           console.error('api_error', url.pathname, err?.message || err);
           response = json(500, { ok: false, message: 'No fue posible completar la solicitud. Intenta de nuevo o escríbenos por WhatsApp.' });
@@ -476,5 +536,9 @@ export default {
       response = await env.ASSETS.fetch(request);
     }
     return withSecurityHeaders(response, url, env);
+  },
+  // Limpieza de datos técnicos cada hora (ver triggers.crons en wrangler.jsonc).
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(cleanup(env).catch((err) => console.error('limpieza_fallida', err?.message || err)));
   },
 };

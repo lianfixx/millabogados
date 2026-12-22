@@ -36,5 +36,9 @@
     "CAL_EVENT_SOCIOS": "",
     "CAL_EVENT_AMBOS": ""
   },
-  "observability": { "enabled": true }
+  // Registros: sólo los mensajes de error del propio Worker. Sin registro por visita, que incluiría la IP
+  // y el navegador de cada persona (ver Aviso de Privacidad, sección 06).
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
+  // Limpieza cada hora de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas).
+  "triggers": { "crons": ["7 * * * *"] }
 }

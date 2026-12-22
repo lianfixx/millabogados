@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-22 · bandeja privada, auditoría adversarial y Turnstile verificado de punta a punta
+
+- Agente: Claude Code (sesión en la nube del 21 y 22/12/2026, con revisión adversarial por subagentes)
+- Solicitud: Emi, 1/12/2026: aplicar Turnstile «de manera perfecta», verificar sí o sí lo pendiente, revisar que el sitio sea natural y sirva legalmente, y resolver «de manera perfecta» la lectura de consultas y citas; «Sí» a ajustar los falsos positivos del control de secretos.
+- Cambios: bandeja privada `/bandeja` (`src/admin.js`, `public/bandeja.html`, `public/assets/bandeja.{js,css}`, migraciones `0002_bandeja.sql` y `0003_supresion_y_estados.sql`). Una revisión adversarial (8 agentes) confirmó 24 defectos y una segunda verificación 16 más; todos corregidos: bloqueo de acceso dirigido por correo, límite de intentos saltable con ráfagas, estados heredados del prototipo, choque de horarios «erika»/«ambos» (reserva atómica), carreras entre supresión, estado y notas (escrituras condicionadas), envío antes de que cargara Turnstile, Turnstile sin reintento, códigos de siteverify, claves de prueba aceptadas en producción, IPv6 por /64, campo trampa autocompletable, foco y regiones vivas, contraste. Aviso de Privacidad 4.1: finalidades que requieren consentimiento y las que no (art. 9), canal de origen fijo, huella seudonimizada hasta 24 h, supresión real (incluye Cal.com y correos), registros del Worker sin IP (`invocation_logs: false`), cookie de la bandeja; avisos simplificados completos (art. 16-II). Turnstile en el acceso a la bandeja; limpieza cada hora (cron).
+- Archivos: `src/`, `public/`, `migrations/`, `wrangler.jsonc`, `docs/CLOUDFLARE.md` y este registro. **`tests/worker.test.mjs` queda fuera de este commit**: el control de secretos marca 5 líneas que son falsos positivos (4 contraseñas ficticias de prueba y la clave pública de prueba de Turnstile). Falta la decisión de Emi sobre la excepción; mientras tanto, las pruebas del repositorio no cubren la bandeja y la prueba vieja de Turnstile falla con este código. No publicar desde este commit.
+- Verificación: `npm test` → 36/36 (Node 24.22.3); `wrangler deploy --dry-run` correcto; prueba de punta a punta en Chromium con las claves de prueba de Turnstile: buzón y agenda con folio, acceso a la bandeja, cambio de estado y supresión; axe sin hallazgos reales en inicio, aviso y bandeja (dos falsos positivos conocidos por fondo degradado). En producción, Chrome real carga el widget y Cloudflare rechaza al navegador automatizado con 600010 (esperado).
+- Pendiente: domicilio del responsable (art. 15-I, decisión de Emi); dominio millabogados.mx (por comprar); Resend y Cal.com.
+
 ## 2026-12-01 · aviso de privacidad 4.0, redacción y Turnstile reforzado
 
 - Agente: Claude Code (sesión en la nube)

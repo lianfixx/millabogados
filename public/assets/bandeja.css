@@ -1,0 +1,67 @@
+@font-face{font-family:Manrope;src:url(/fonts/manrope-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url(/fonts/manrope-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Cormorant Garamond";src:url(/fonts/cormorant-garamond-400.woff2) format("woff2");font-weight:400;font-display:swap}
+:root{--ivory:#f6f2e9;--warm:#fcfaf5;--navy:#1f2a37;--navy-soft:#415064;--gold:#d4a63a;--gold-dark:#8d621d;--border:#d9d3c7;--ok:#2f6b3f;--warn:#8a4b14;--err:#9b2c22}
+*{box-sizing:border-box}
+html{scrollbar-color:var(--gold-dark) var(--ivory)}
+body{margin:0;background:var(--ivory);color:var(--navy);font:15px/1.55 Manrope,Arial,sans-serif}
+::selection{background:var(--gold);color:var(--navy)}
+:focus-visible{outline:2px solid var(--gold-dark);outline-offset:2px}
+[hidden]{display:none!important}
+.skip{position:fixed;left:12px;top:-60px;background:var(--navy);color:#fff;padding:10px 14px;z-index:10}.skip:focus{top:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px clamp(16px,4vw,40px);border-bottom:1px solid var(--border);background:var(--warm);position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:12px;color:var(--navy);text-decoration:none;font-family:"Cormorant Garamond",Georgia,serif;font-size:24px}
+.who{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--navy-soft)}
+button,input,select,textarea{font:inherit;color:inherit}
+.link{background:none;border:0;padding:4px 0;color:var(--gold-dark);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.primary,.secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--navy);cursor:pointer;text-decoration:none;font-weight:600;font-size:14px}
+.primary{background:var(--navy);color:#fff}.primary:hover{background:#2c3a4b}
+.secondary{background:transparent;color:var(--navy)}.secondary:hover{background:#efe8da}
+.primary:disabled,.secondary:disabled{opacity:.5;cursor:wait}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--border);background:#fff;border-radius:0}
+label{display:block;margin:14px 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--navy-soft)}
+.msg{min-height:1.5em;margin:12px 0 0;font-size:14px}.msg.err{color:var(--err)}.msg.ok{color:var(--ok)}
+.login{max-width:420px;margin:9vh auto;padding:0 20px}
+.login h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:42px;line-height:1.05;margin:0 0 10px}
+.login p{color:var(--navy-soft)}.login .primary{width:100%;margin-top:20px}
+.app{padding:18px clamp(16px,4vw,40px) 40px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--border)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--navy-soft)}
+.tabs button[aria-selected=true]{color:var(--navy);border-color:var(--gold-dark)}
+.tabs b{display:inline-block;min-width:22px;margin-left:6px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:12px;text-align:center}
+.tabs b:empty{display:none}
+.toolbar{display:grid;grid-template-columns:200px 1fr auto;gap:10px;margin:16px 0}
+.split{display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:18px;align-items:start}
+.list{border:1px solid var(--border);background:var(--warm);max-height:calc(100dvh - 220px);overflow:auto}
+.item{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);padding:12px 14px;cursor:pointer}
+.item:hover,.item[aria-current=true]{background:#efe8da}
+.item .row{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--navy-soft)}
+.item strong{display:block;margin:3px 0;font-size:15px}
+.item p{margin:0;font-size:13px;color:var(--navy-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{display:inline-block;padding:1px 8px;border:1px solid currentColor;font-size:11px;font-weight:600;white-space:nowrap}
+.s-nuevo,.s-pending{color:var(--warn)}.s-respondido,.s-confirmed,.s-completed{color:var(--ok)}.s-spam,.s-rejected,.s-cancelled,.s-no_show,.s-archivado{color:#55595f}.s-en_revision{color:#74511a}
+.detail{border:1px solid var(--border);background:#fff;padding:22px clamp(16px,3vw,32px);min-height:300px}
+.detail h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:32px;line-height:1.1;margin:4px 0 6px}
+.detail dl{display:grid;grid-template-columns:170px 1fr;gap:6px 16px;margin:18px 0}
+.detail dt{font-size:12px;font-weight:600;color:var(--navy-soft)}.detail dd{margin:0;overflow-wrap:anywhere}
+.detail .body{white-space:pre-wrap;background:var(--warm);border:1px solid var(--border);padding:14px;margin:10px 0 18px;line-height:1.6}
+.detail .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.detail .actions label{margin:0 0 6px}.detail .actions select{width:auto;min-width:200px}
+.detail h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:24px 0 8px;color:var(--navy-soft)}
+.notes li,.hist li{margin:0 0 8px;font-size:14px}.notes,.hist{padding-left:18px}
+.hist li{color:var(--navy-soft);font-size:13px}
+.empty{color:var(--navy-soft)}.pad{padding:16px}
+.danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--err);background:#fff;color:var(--err);cursor:pointer;font-weight:600;font-size:14px;margin-top:12px}.danger:hover{background:#fbeceb}
+.privacy-box{margin-top:24px;border:1px solid var(--border);padding:10px 14px;background:var(--warm)}.privacy-box summary{cursor:pointer;font-weight:600;font-size:14px}
+.turnstile-field{margin-top:16px;min-height:65px}
+.detail:focus{outline:none}
+dialog.account{max-width:520px;width:calc(100% - 32px);border:1px solid var(--border);padding:22px 26px 28px;background:var(--warm)}
+dialog::backdrop{background:#1f2a3780}
+.close-row{display:flex;justify-content:flex-end;margin:0}
+dialog h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:30px;margin:0}
+dialog h3{margin:22px 0 4px;font-size:15px}
+dialog .primary,dialog .secondary{margin-top:16px}
+[data-users-list]{padding-left:18px;font-size:14px}
+@media (max-width:860px){.split{grid-template-columns:1fr}.toolbar{grid-template-columns:1fr}.list{max-height:none}.detail dl{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
