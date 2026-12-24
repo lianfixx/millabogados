@@ -6,6 +6,9 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-09-01",
   "workers_dev": true,
+  // URL de versión (<prefijo>-millabogados.<subdominio>.workers.dev) apagadas: cada versión subida quedaba pública con
+  // su código de entonces y escribiendo en la D1 de producción. Wrangler sólo cambia este ajuste si se declara aquí.
+  "preview_urls": false,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -31,8 +34,12 @@
     "SITE_HOST": "millabogados.mx",
     // A quién llegan los avisos del buzón y la agenda (separar con comas).
     "MAIL_TO": "socios@millabogados.com",
-    // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1).
+    // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1). Se llena sólo
+    // cuando Resend marque verificado el dominio de envío y exista el secreto RESEND_API_KEY (docs/CLOUDFLARE.md, «Correo»).
     "MAIL_FROM": "",
+    // A dónde llegan las respuestas a los acuses (Reply-To): el remitente sólo envía y no tiene buzón. El aviso a la
+    // firma lleva como Reply-To el correo de la persona.
+    "MAIL_REPLY_TO": "socios@millabogados.com",
     // Clave pública del widget de Turnstile. Se usa solo si también existe el secreto TURNSTILE_SECRET.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGaUPnPtQVK9WNpd",
     // IDs de tipos de evento de Cal.com por agenda. Vacíos = agenda local en D1 con confirmación manual.
@@ -40,10 +47,17 @@
     "CAL_EVENT_SOCIOS": "",
     "CAL_EVENT_AMBOS": ""
   },
-  // Registros: sólo los mensajes de error del propio Worker. Sin registro por visita, que incluiría la IP
+  // Registros: sólo los mensajes de error y las advertencias del propio Worker (sin folios ni datos de la persona) y los
+  // rechazos de la verificación de seguridad. Sin registro por visita, que incluiría la IP
   // y el navegador de cada persona (ver Aviso de Privacidad, sección 06).
-  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
-  // Cada hora: limpieza de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas)
-  // y reintento de hasta 20 folios que no llegaron al Panel.
+  // Issues (Workers Issues, gratuito en beta abierta): agrupa los errores del Worker (console.error, excepciones, 5xx)
+  // para que una automatización avise a Emi; las advertencias (console.warn sin objeto Error) se quedan en los
+  // registros. El aviso se configura en el panel de Cloudflare (docs/CLOUDFLARE.md).
+  // Cada ocurrencia guarda 7 días los datos de la petición, que pueden incluir la IP: antes de publicar con Issues, el
+  // Aviso de Privacidad (sección 06) debe decirlo, o se publica con "enabled": false (ver docs/CLOUDFLARE.md).
+  "observability": { "logs": { "enabled": true, "invocation_logs": false }, "issues": { "enabled": true } },
+  // Cada hora: limpieza de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas),
+  // supresión en el sitio de folios cerrados sin actividad en 12 meses (no se propaga al Panel), supresiones ARCO que el
+  // Panel todavía no confirma y reintento de hasta 20 folios que no llegaron al Panel.
   "triggers": { "crons": ["7 * * * *"] }
 }

@@ -7,15 +7,15 @@
 <meta name="robots" content="noindex, nofollow"/>
 <meta name="theme-color" content="#1f2a37"/>
 <link rel="preload" href="/fonts/manrope-400.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>
-<link rel="stylesheet" href="/assets/bandeja.css"/>
+<link rel="stylesheet" href="/assets/bandeja.css?v=20261222d"/>
 <link rel="icon" href="/favicon.ico" sizes="any"/>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
-<script src="/assets/bandeja.js" defer></script>
+<script src="/assets/bandeja.js?v=20261222d" defer></script>
 </head>
 <body>
 <a class="skip" href="#principal">Saltar al contenido</a>
 <header class="top">
-  <a class="brand" href="/" aria-label="Ir al sitio de MILLA ABOGADOS"><img src="/milla-logo-transparent.png" alt="" width="40" height="42"/><span>Bandeja</span></a>
+  <a class="brand" href="/" aria-label="Ir al sitio de MILLA ABOGADOS"><picture><source type="image/webp" srcset="/milla-logo-160.webp"/><img src="/milla-logo-160.png" alt="" width="40" height="42"/></picture><span>Bandeja</span></a>
   <div class="who" data-who hidden><span data-who-name></span><button type="button" class="link" data-open-account>Mi cuenta</button><button type="button" class="link" data-logout>Salir</button></div>
 </header>
 
@@ -34,8 +34,13 @@
     </form>
   </section>
 
-  <section class="app" data-app hidden>
+  <section class="app" data-app hidden aria-labelledby="app-title">
+    <h1 class="sr" id="app-title">Mensajes y citas</h1>
     <p class="sr" role="status" aria-live="polite" data-announce></p>
+    <p class="msg" role="alert" data-app-msg hidden></p>
+    <p class="panel-note" data-panel-note hidden></p>
+    <p class="panel-note" data-manual-note hidden></p>
+    <p class="panel-note" data-revision-note hidden></p>
     <div class="tabs" role="tablist" aria-label="Bandejas">
       <button type="button" role="tab" id="tab-contact" aria-controls="panel-list" aria-selected="true" data-tab="contact">Mensajes <b data-count="contact"></b></button>
       <button type="button" role="tab" id="tab-advisory" aria-controls="panel-list" aria-selected="false" data-tab="advisory">Citas <b data-count="advisory"></b></button>
@@ -54,8 +59,9 @@
   </section>
 
   <dialog class="account" data-account aria-labelledby="account-title">
-    <form method="dialog" class="close-row"><button class="link" aria-label="Cerrar">Cerrar</button></form>
+    <form method="dialog" class="close-row" data-account-close><button class="link" aria-label="Cerrar">Cerrar</button></form>
     <h2 id="account-title">Mi cuenta</h2>
+    <p class="force-note" id="account-force-note" data-force-note hidden>Por seguridad, cambia la contraseña inicial antes de continuar.</p>
     <form data-password-form novalidate>
       <h3>Cambiar contraseña</h3>
       <label for="pw-current">Contraseña actual</label>
@@ -65,6 +71,10 @@
       <button type="submit" class="primary">Guardar contraseña</button>
       <p class="msg" role="status" aria-live="polite"></p>
     </form>
+    <div class="force-exit" data-force-exit hidden>
+      <button type="button" class="link" data-logout>Salir sin cambiarla</button>
+      <p class="msg" role="alert" data-force-msg></p>
+    </div>
     <section data-users hidden>
       <h3>Cuentas del equipo</h3>
       <ul data-users-list></ul>
@@ -72,7 +82,7 @@
       <form data-user-form novalidate>
         <label for="u-name">Nombre</label><input id="u-name" name="name" required/>
         <label for="u-email">Correo</label><input id="u-email" name="email" type="email" required/>
-        <label for="u-pw">Contraseña inicial (compártela en persona, no por chat)</label><input id="u-pw" name="password" type="text" required minlength="12" autocomplete="off"/>
+        <label for="u-pw">Contraseña inicial (compártela en persona, no por chat; tendrá que cambiarla al entrar)</label><input id="u-pw" name="password" type="text" required minlength="12" autocomplete="off"/>
         <button type="submit" class="secondary">Agregar cuenta</button>
         <p class="msg" role="status" aria-live="polite"></p>
       </form>

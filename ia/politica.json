@@ -130,6 +130,11 @@
           "file": "tests/worker.test.mjs",
           "sha256": "c78baa9d17f2f719a425872f566aa5703a54e2b847fcdca9778da8791ab929c0",
           "motivo": "Falso positivo aceptado por Emi el 01/12/2026 («Sí») y el 22/12/2026 («autorizo absolutamente todo»): Clave secreta de prueba pública que Cloudflare publica en su documentación de Turnstile (siempre aprueba)."
+        },
+        {
+          "file": "tests/worker.test.mjs",
+          "sha256": "1b703a743941856d0d32bea2ef332e5a1bb9fcb9088711457aa6c77c694eb6f3",
+          "motivo": "Falso positivo aceptado por Emi el 24/12/2026 («Sí»): llave aleatoria de un solo uso que la prueba genera para que el Panel simulado rechace la firma con 401; no es una clave real."
         }
       ]
     },

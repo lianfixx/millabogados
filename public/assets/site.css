@@ -134,3 +134,18 @@ html.js-reveal .scroll-reveal.is-visible{opacity:1;transform:none}
 .turnstile-status:empty:before{content:"\200b"}
 .field-group label.privacy-check{font-size:12px;text-transform:none;letter-spacing:0;font-weight:400}
 .service-breadcrumb{align-items:center}
+
+/* ===== Correcciones de la auditoría (22-dic-2026) ===== */
+/* Casillas dentro de .field-group: sin la altura de los campos de texto y con contorno de foco visible (WCAG 2.4.7) */
+.legal-inbox .privacy-check input,.booking-details .privacy-check input{min-height:0;padding:0}
+.legal-inbox .privacy-check input:focus-visible,.booking-details .privacy-check input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+/* Sobre las secciones azul marino, --gold-dark no alcanza el contraste (WCAG 1.4.3 y 1.4.11): ahí va el dorado claro */
+.services-section .section-kicker,.contact-heading .section-kicker{color:var(--gold)}
+.services-section :focus-visible{outline-color:var(--gold)}
+/* Método: el «04» va arriba de la hoja, así el sello no lo tapa en ningún ancho */
+.method-document-front strong{top:30px;bottom:auto}
+/* Equipo: en tres columnas el cargo reserva dos líneas y los nombres quedan alineados */
+@media (min-width:1101px){.member-role{min-height:3em;min-height:2lh}}
+/* Avisos de urgencias y de formulario sin JavaScript */
+.urgent-note a,.legal-inbox noscript a{text-decoration:underline;text-underline-offset:3px}
+.legal-inbox .urgent-note a,.booking-details .urgent-note a,.legal-inbox noscript a{color:var(--gold)}

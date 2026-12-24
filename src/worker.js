@@ -4,7 +4,11 @@
 // al Panel de MILLA por Service Binding (si están el binding PANEL y el secreto MILLA_INTAKE_SECRET).
 // Variables y secretos: ver docs/CLOUDFLARE.md. Ningún secreto vive en el repositorio.
 
-import { handleAdmin, AdminError, cleanup, avisoPanel, auditarSistema } from './admin.js';
+import {
+  handleAdmin, AdminError, cleanup, avisoPanel, resultadoSupresionPanel, pendienteConservados, esTareaConservados, auditarSistema,
+  leerTexto, MOTIVO_PANEL, revisionPlazoPanel,
+  PANEL_PENDING, CITA_VIGENTE, BUZON_VIGENTE, citaCerrada, buzonCerrado, panelAlcanzado, panelStatusTrasIntento,
+} from './admin.js';
 
 const TZ = 'America/Mexico_City';
 // México no aplica horario de verano desde 2022: Ciudad de México es UTC-6 todo el año.
@@ -26,6 +30,8 @@ export const MATTERS = ['Corporativo', 'Civil y Familiar', 'Laboral y Mercantil'
 const MAX_BODY = 32 * 1024;
 const RATE_LIMIT_PER_HOUR = 5;
 const BOOKING_WINDOW_DAYS = 29;
+// Citas vigentes (por confirmar o confirmadas, de hoy en adelante) que puede tener un mismo correo.
+const MAX_CITAS_VIGENTES = 2;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -120,8 +126,12 @@ const ipKey = (ip) => {
   const full = parts.length > 1 ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
   return full.slice(0, 4).map((h) => (h || '0').toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
 };
-// Huella seudonimizada (SHA-256 con sal secreta) de la conexión; sin HASH_SALT se usa una sal fija, sólo en pruebas.
-const ipHash = async (request, env) => (await sha256Hex(`${env.HASH_SALT || 'millabogados'}|${ipKey(clientIp(request))}`)).slice(0, 32);
+// Huella seudonimizada (SHA-256 con sal secreta) de la conexión. Sin HASH_SALT se usa una sal fija que está en el
+// repositorio: una IPv4 se recuperaría por fuerza bruta. Sólo vale en pruebas; publicado, queda un error en los registros.
+const ipHash = async (request, env) => {
+  if (!env.HASH_SALT && env.TURNSTILE_TEST_MODE !== '1') console.error('hash_salt_config', 'falta el secreto HASH_SALT: la huella de conexión usa la sal pública');
+  return (await sha256Hex(`${env.HASH_SALT || 'millabogados'}|${ipKey(clientIp(request))}`)).slice(0, 32);
+};
 
 const FOLIO_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function makeReference(prefix, now = new Date()) {
@@ -133,10 +143,9 @@ export function makeReference(prefix, now = new Date()) {
 async function readJson(request) {
   const type = request.headers.get('content-type') || '';
   if (!type.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Formato de envío no admitido.');
-  const length = Number(request.headers.get('content-length') || 0);
-  if (length > MAX_BODY) throw new HttpError(413, 'El mensaje es demasiado extenso.');
-  const text = await request.text();
-  if (text.length > MAX_BODY) throw new HttpError(413, 'El mensaje es demasiado extenso.');
+  // Rechaza por Content-Length y deja de leer al pasar el máximo aunque la cabecera falte (envío por partes).
+  const text = await leerTexto(request, MAX_BODY);
+  if (text === null) throw new HttpError(413, 'El mensaje es demasiado extenso.');
   try {
     const data = JSON.parse(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('shape');
@@ -201,22 +210,48 @@ export async function verifyTurnstile(env, token, request, expectedAction) {
 const TURNSTILE_FAILED = 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.';
 const TURNSTILE_DOWN = 'La verificación de seguridad no respondió. Intenta de nuevo en un momento; tus datos permanecen guardados.';
 
+// Nombre del error que da Resend en su respuesta JSON ({"name":"validation_error","statusCode":403,"message":"…"}).
+// Sólo el nombre, y sólo si tiene la forma de un código: el mensaje puede repetir direcciones de correo.
+async function errorDeResend(res) {
+  try {
+    const data = await res.json();
+    return typeof data?.name === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(data.name) ? data.name : '';
+  } catch {
+    return '';
+  }
+}
+
+// Un envío fallido queda en el registro de errores (Workers Issues) como `correo_fallido` con el código HTTP y el nombre
+// del error de Resend (por ejemplo 403 validation_error si el dominio no está verificado, o 429 daily_quota_exceeded),
+// o con 'tiempo' o 'red' si no hubo respuesta. Nunca con destinatarios, asunto ni contenido. Sin clave o sin remitente
+// no se envía nada ni se registra error: es la configuración esperada mientras el correo no esté activado.
 export async function sendEmail(env, { to, subject, text, replyTo }) {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to?.length) return 'not_configured';
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: env.MAIL_FROM, to, subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 180), text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      body: JSON.stringify({ from: env.MAIL_FROM, to, subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 180), text, ...(replyTo?.length ? { reply_to: replyTo } : {}) }),
       signal: AbortSignal.timeout(8000),
     });
-    return res.ok ? 'sent' : 'failed';
-  } catch {
+    if (res.ok) return 'sent';
+    console.error('correo_fallido', res.status, await errorDeResend(res));
+    return 'failed';
+  } catch (err) {
+    console.error('correo_fallido', err?.name === 'TimeoutError' ? 'tiempo' : 'red');
     return 'failed';
   }
 }
 
-const firmRecipients = (env) => String(env.MAIL_TO || '').split(',').map((s) => s.trim()).filter((s) => EMAIL_RE.test(s));
+const listaDeCorreos = (valor) => String(valor || '').split(',').map((s) => s.trim()).filter((s) => EMAIL_RE.test(s));
+const firmRecipients = (env) => listaDeCorreos(env.MAIL_TO);
+// A dónde llegan las respuestas a los acuses: MAIL_REPLY_TO (socios@millabogados.com en wrangler.jsonc). El remitente
+// (MAIL_FROM, en el subdominio de envío) no tiene buzón: sin Reply-To, la respuesta de la persona se perdería. Si
+// MAIL_REPLY_TO falta o no es válida, las respuestas van a los mismos correos que reciben los avisos (MAIL_TO).
+const replyToAcuse = (env) => {
+  const lista = listaDeCorreos(env.MAIL_REPLY_TO);
+  return lista.length ? lista : firmRecipients(env);
+};
 
 const calEventId = (env, recipient) => {
   const raw = env[`CAL_EVENT_${recipient.toUpperCase()}`];
@@ -281,12 +316,42 @@ async function calCreateBooking(env, recipient, row) {
 }
 
 // ---------- Base de datos ----------
+const LIMITE_MSG = 'Recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.';
+const CITAS_VIGENTES_MSG = 'Ya tienes dos solicitudes de cita vigentes con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp citando tu folio.';
+const unaHoraAntes = () => new Date(Date.now() - 3600_000).toISOString();
+// Condición del límite por conexión para el INSERT: se comprueba en la misma sentencia que escribe (D1 ejecuta cada
+// sentencia de forma atómica), así una ráfaga simultánea no se lo salta. enforceRateLimit sólo adelanta el 429.
+const dentroDelLimite = (table, hashParam, sinceParam) =>
+  `(SELECT COUNT(*) FROM ${table} WHERE ip_hash = ?${hashParam} AND created_at > ?${sinceParam}) < ${RATE_LIMIT_PER_HOUR}`;
 async function enforceRateLimit(env, table, hash) {
   const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ip_hash = ?1 AND created_at > ?2`)
-    .bind(hash, new Date(Date.now() - 3600_000).toISOString()).first();
-  if ((row?.n || 0) >= RATE_LIMIT_PER_HOUR) {
-    throw new HttpError(429, 'Recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.');
-  }
+    .bind(hash, unaHoraAntes()).first();
+  if ((row?.n || 0) >= RATE_LIMIT_PER_HOUR) throw new HttpError(429, LIMITE_MSG);
+}
+
+// Acuse al remitente: el nombre sólo se repite si parece un nombre (letras, espacios, punto, apóstrofo y guion), y se
+// envía como máximo uno cada 24 h a un mismo correo (buzón y agenda juntos). Así el acuse no sirve para mandar texto o
+// enlaces arbitrarios a terceros con el remitente de la firma.
+const NOMBRE_RE = /^[\p{L}\p{M} .'’-]{2,60}$/u;
+const saludo = (name) => (NOMBRE_RE.test(name) ? `Hola, ${name}:` : 'Hola:');
+// El acuse se reserva en el folio antes de enviarlo, con una sola sentencia condicionada (D1 ejecuta cada sentencia de
+// forma atómica): sólo se envía si ningún otro folio de ese correo en las últimas 24 h ya lo envió o lo tiene reservado.
+// Así una ráfaga simultánea, desde una conexión o desde varias, no manda más de uno. El UPDATE final de email_status
+// reemplaza la reserva con el resultado. Si la invocación se corta antes de ese UPDATE, la reserva se queda y no se sabe
+// si el acuse salió (pudo cortarse antes o después de que Resend lo aceptara); en los dos casos, ese correo no recibe
+// otro acuse en 24 h, porque la reserva cuenta como enviado.
+const ACUSE_RESERVADO = 'acuse:reservado';
+const acuseYaEnviado = (table) => `EXISTS (SELECT 1 FROM ${table} WHERE email = ?2 AND reference <> ?1 AND created_at > ?3
+  AND (email_status LIKE '%acuse:sent%' OR email_status = '${ACUSE_RESERVADO}'))`;
+async function enviarAcuse(env, table, reference, email, subject, text) {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM) return 'not_configured';
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const reserva = await env.DB.prepare(
+    `UPDATE ${table} SET email_status = '${ACUSE_RESERVADO}' WHERE reference = ?1
+       AND NOT ${acuseYaEnviado('contact_messages')} AND NOT ${acuseYaEnviado('advisory_requests')}`,
+  ).bind(reference, email, since).run();
+  if (!reserva?.meta?.changes) return 'omitido';
+  return sendEmail(env, { to: [email], subject, text, replyTo: replyToAcuse(env) });
 }
 
 // Horarios ocupados por solicitudes vigentes. «ambos» bloquea a las dos agendas y viceversa.
@@ -350,15 +415,12 @@ async function insertWithReference(env, prefix, buildStatement) {
 // HMAC-SHA256 y el secreto compartido MILLA_INTAKE_SECRET. D1 del sitio sigue siendo la fuente («outbox»): el
 // resultado queda en panel_status y el cron reintenta lo pendiente. Ver docs/CLOUDFLARE.md.
 const PANEL_URL = 'https://panel-milla.internal/api/intake';
+const PANEL_SUPRIMIR_URL = 'https://panel-milla.internal/api/intake/suprimir';
 const PANEL_TIMEOUT_MS = 8000;
 const PANEL_BATCH = 20;
 const PANEL_TABLES = { buzon: 'contact_messages', cita: 'advisory_requests' };
-// Misma condición que los índices parciales de migrations/0004_panel.sql (pendiente o con error, y no suprimido).
-const PANEL_PENDING = "(panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:') AND suppressed_at IS NULL";
-// Una cita cancelada o no confirmada en la bandeja no se envía (el Panel crearía un evento pendiente en un horario ya
-// liberado). Su panel_status no cambia: si se reactiva, el cron la entrega.
-const CITA_VIGENTE = "status NOT IN ('cancelled', 'rejected')";
-const citaCerrada = (status) => status === 'cancelled' || status === 'rejected';
+// PANEL_PENDING, CITA_VIGENTE y BUZON_VIGENTE viven en src/admin.js (también las usa el resumen de la bandeja): no se
+// envía una cita cancelada o no confirmada ni un mensaje «No deseado» o «Archivado»; si se reactivan, el cron los entrega.
 // Fallos de configuración o de disponibilidad del Panel, no del folio: el cron deja de intentar hasta la siguiente hora.
 const PANEL_CORTE = new Set(['error:401', 'error:404', 'error:503', 'error:red', 'error:tiempo', 'error:interno', 'error:respuesta']);
 const panelCorta = (estado) => PANEL_CORTE.has(estado) || /^error:3\d\d$/.test(estado);
@@ -409,23 +471,172 @@ async function estadoDeRespuesta(res) {
   return data?.status === esperado ? 'entregado' : 'error:respuesta';
 }
 
-// Si mientras se enviaba el folio se suprimió (ARCO) o la cita se canceló en la bandeja, quien lo hizo no vio el
-// aviso de borrarlo en el Panel. Se anota el resultado y queda el aviso en la bitácora del folio.
+// Si mientras se enviaba el folio se suprimió en la bandeja, la supresión no supo que el folio llegaba al Panel: se
+// anota el resultado y, si llegó o pudo llegar, en una cancelación ARCO se suprime también allá en este momento (si el
+// Panel no responde, queda pendiente para el cron). Una supresión por plazo no se propaga al Panel: lo que acaba de
+// llegar allá se queda y se deja como pendiente manual para revisarlo. Si la cita se canceló, quien lo hizo no vio el
+// aviso de cancelarla en el Panel: queda en la bitácora del folio.
 async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualizado) {
-  const row = await env.DB.prepare(`SELECT suppressed_at, status FROM ${table} WHERE reference = ?1`).bind(referencia).first();
+  const row = await env.DB.prepare(`SELECT suppressed_at, supresion_tipo, status FROM ${table} WHERE reference = ?1`).bind(referencia).first();
   if (!row) return;
-  let aviso = null;
   if (row.suppressed_at) {
     if (!actualizado) {
       await env.DB.prepare(
-        `UPDATE ${table} SET panel_status = ?1, panel_at = ?2 WHERE reference = ?3 AND (panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:')`,
+        `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2
+         WHERE reference = ?3 AND (panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:')`,
       ).bind(estado, new Date().toISOString(), referencia).run();
     }
-    aviso = avisoPanel(estado, referencia, 'supresion');
-  } else if (tipo === 'cita' && citaCerrada(row.status)) {
-    aviso = avisoPanel(estado, referencia, 'cancelacion');
+    if (!panelAlcanzado(estado)) return;
+    if (row.supresion_tipo === 'plazo') {
+      // La misma tarea que deja la supresión por plazo de un folio que llegó al Panel, y una sola vez: si el folio ya
+      // tenía un error que pudo llegar, el plazo ya la dejó (se compara la línea completa en la misma sentencia).
+      const tarea = revisionPlazoPanel(referencia);
+      await env.DB.prepare(
+        `UPDATE ${table} SET pendiente_manual = CASE
+           WHEN instr(char(10) || COALESCE(pendiente_manual, '') || char(10), char(10) || ?1 || char(10)) > 0 THEN pendiente_manual
+           ELSE COALESCE(pendiente_manual || char(10), '') || ?1 END
+         WHERE reference = ?2`,
+      ).bind(tarea, referencia).run();
+      await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia,
+        `Entrega simultánea a la supresión por plazo: el folio ${estado === 'entregado' ? 'llegó' : 'pudo llegar'} al Panel de MILLA y allá no se suprime. Falta: ${tarea}`);
+      return;
+    }
+    // Se marca aunque ya dijera «hecho»: esta entrega pudo crear registros después de esa supresión.
+    await env.DB.prepare(`UPDATE ${table} SET panel_supresion = 'pendiente', panel_supresion_at = ?1 WHERE reference = ?2 AND suppressed_at IS NOT NULL`)
+      .bind(new Date().toISOString(), referencia).run();
+    const r = await suprimirEnPanel(env, referencia, tipo);
+    await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia,
+      `Entrega simultánea a la supresión en la bandeja. ${resultadoSupresionPanel(r, referencia)}`);
+    return;
   }
-  if (aviso) await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia, `Entrega simultánea al cambio en la bandeja. Falta: ${aviso}`);
+  if (tipo === 'cita' && citaCerrada(row.status)) {
+    const aviso = avisoPanel(estado, referencia);
+    if (aviso) await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia, `Entrega simultánea al cambio en la bandeja. Falta: ${aviso}`);
+  }
+}
+
+// ---------- Supresión en el Panel de MILLA ----------
+// Sólo para cancelaciones ARCO (la supresión por plazo no se propaga: ver suprimirPorPlazo en src/admin.js).
+// Contrato: POST /api/intake/suprimir por el mismo binding, firmado igual que la entrega, con {folio, motivo}.
+// 200 {"status":"suprimido","registros":n,"conservados":k} o 200 {"status":"sin_registros"} cuentan como hecho; 400,
+// 401, 503 o cualquier otra cosa es error y el cron lo reintenta (la llamada es idempotente). n son los registros
+// creados desde el folio que quedaron suprimidos (también los que ya lo estaban) y k los que el Panel no tocó porque
+// otro registro del despacho ya los referencia (por ejemplo, un asunto ligado al cliente), con el mismo criterio con el
+// que el Panel impide borrar un registro ligado. Una respuesta sin «conservados» (versión anterior del Panel) cuenta
+// como k = 0; un valor que no sea un entero ≥ 0 no es del contrato.
+const enteroNoNegativo = (v) => Number.isInteger(v) && v >= 0;
+async function estadoDeSupresion(res) {
+  if (res.status !== 200) {
+    try { await res.body?.cancel(); } catch { /* sin cuerpo que descartar */ }
+    return { estado: `error:${res.status}`, registros: null, conservados: null };
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* cuerpo que no es JSON */ }
+  if (data?.status === 'suprimido' && enteroNoNegativo(data.registros)) {
+    const conservados = data.conservados === undefined ? 0 : data.conservados;
+    if (enteroNoNegativo(conservados)) return { estado: 'hecho', registros: data.registros, conservados };
+  }
+  if (data?.status === 'sin_registros') return { estado: 'hecho', registros: 0, conservados: 0 };
+  return { estado: 'error:respuesta', registros: null, conservados: null };
+}
+
+// Pide al Panel suprimir los registros creados desde un folio ya suprimido aquí y anota el resultado en
+// panel_supresion ('hecho' o 'error:<código>'). Si el Panel conservó registros ligados (k > 0), queda 'hecho' (el Panel
+// hizo todo lo que le toca) y en la misma sentencia se agrega a pendiente_manual la tarea de revisarlos (sin repetirla
+// si ya está). Devuelve { estado, registros, conservados }; nunca lanza. El resultado sólo se escribe si nadie volvió a
+// marcar el folio como pendiente después de empezar esta llamada (una entrega simultánea). Los registros de errores no
+// llevan el folio ni datos personales.
+export async function suprimirEnPanel(env, referencia, tipo, motivo) {
+  const table = PANEL_TABLES[tipo];
+  if (!table) return { estado: 'error:tipo', registros: null, conservados: null };
+  const inicio = new Date().toISOString();
+  let resultado;
+  try {
+    if (!panelConfigured(env)) {
+      resultado = { estado: 'error:sin_configurar', registros: null, conservados: null };
+    } else {
+      const texto = String(motivo || '').replace(/\s+/g, ' ').trim();
+      const cuerpo = JSON.stringify({ folio: referencia, motivo: texto.length >= 5 ? texto.slice(0, 300) : MOTIVO_PANEL });
+      const fecha = String(Math.floor(Date.now() / 1000));
+      const firma = await hmacSha256Hex(env.MILLA_INTAKE_SECRET, `${fecha}.${cuerpo}`);
+      try {
+        const res = await env.PANEL.fetch(PANEL_SUPRIMIR_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-fecha': fecha, 'x-firma': firma },
+          body: cuerpo,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(PANEL_TIMEOUT_MS),
+        });
+        resultado = await estadoDeSupresion(res);
+      } catch (err) {
+        resultado = { estado: err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red', registros: null, conservados: null };
+      }
+    }
+    // Con respuesta del Panel, la tarea de registros conservados refleja la última cifra: se agrega (una sola vez) si
+    // k > 0 y se quita la de una cifra anterior, también cuando ahora k = 0 (el equipo quitó los vínculos y se volvió a
+    // pedir). Cada línea se quita con replace() en la misma sentencia: si el titular ya la dio por atendida, no pasa nada.
+    let manual = '';
+    const args = [resultado.estado, new Date().toISOString(), referencia, inicio];
+    if (resultado.estado === 'hecho') {
+      const tarea = resultado.conservados > 0 ? pendienteConservados(resultado.conservados, referencia) : null;
+      const fila = await env.DB.prepare(`SELECT pendiente_manual FROM ${table} WHERE reference = ?1`).bind(referencia).first();
+      const previas = String(fila?.pendiente_manual || '').split('\n').filter((l) => esTareaConservados(l, referencia) && l !== tarea);
+      let texto = "char(10) || COALESCE(pendiente_manual, '') || char(10)";
+      for (const linea of previas.slice(0, 5)) {
+        args.push(linea);
+        texto = `replace(${texto}, char(10) || ?${args.length} || char(10), char(10))`;
+      }
+      if (tarea) {
+        args.push(tarea);
+        const n = args.length;
+        texto = `CASE WHEN instr(${texto}, char(10) || ?${n} || char(10)) > 0 THEN ${texto} ELSE ${texto} || ?${n} END`;
+      }
+      if (previas.length || tarea) manual = `, pendiente_manual = NULLIF(trim(${texto}, char(10)), '')`;
+    }
+    await env.DB.prepare(
+      `UPDATE ${table} SET panel_supresion = ?1, panel_supresion_at = ?2${manual}
+       WHERE reference = ?3 AND suppressed_at IS NOT NULL AND panel_supresion IS NOT NULL AND (panel_supresion_at IS NULL OR panel_supresion_at <= ?4)`,
+    ).bind(...args).run();
+  } catch (err) {
+    console.error('panel_supresion', tipo, 'error:interno', err?.name || '');
+    return { estado: 'error:interno', registros: null, conservados: null };
+  }
+  if (resultado.estado !== 'hecho') {
+    console.error('panel_supresion', tipo, resultado.estado);
+  } else if (resultado.conservados > 0) {
+    // No es una falla: queda como advertencia en Workers Logs (sin folio). Con console.error, Workers Issues guardaría
+    // una ocurrencia con los datos de la petición (puede incluir la IP) aunque la respuesta sea 200; la tarea a mano ya
+    // se cuenta en el resumen de la bandeja.
+    console.warn('panel_supresion_conservados', tipo, resultado.conservados);
+  }
+  return resultado;
+}
+
+// Supresiones en el Panel que faltan o fallaron (misma condición que los índices parciales de migrations/0005).
+const SUPRESION_PENDIENTE = "suppressed_at IS NOT NULL AND (panel_supresion = 'pendiente' OR substr(panel_supresion, 1, 6) = 'error:')";
+
+// Cron: reintenta hasta 20 supresiones en el Panel, la de intento más antiguo primero. Si el Panel está apagado, no
+// responde, rechaza la firma o no tiene la ruta, se detiene hasta la siguiente hora. Cada supresión confirmada queda
+// en la bitácora del folio.
+export async function reintentarSupresionPanel(env, limite = PANEL_BATCH) {
+  const resumen = { intentos: 0, hechos: 0 };
+  if (!panelConfigured(env)) return resumen;
+  const { results } = await env.DB.prepare(
+    `SELECT reference, tipo FROM (
+       SELECT reference, 'buzon' AS tipo, panel_supresion_at FROM contact_messages WHERE ${SUPRESION_PENDIENTE}
+       UNION ALL
+       SELECT reference, 'cita' AS tipo, panel_supresion_at FROM advisory_requests WHERE ${SUPRESION_PENDIENTE})
+     ORDER BY panel_supresion_at LIMIT ?1`,
+  ).bind(limite).all();
+  for (const r of results || []) {
+    const resultado = await suprimirEnPanel(env, r.reference, r.tipo);
+    resumen.intentos++;
+    if (resultado.estado === 'hecho') {
+      resumen.hechos++;
+      await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[r.tipo], r.reference, resultadoSupresionPanel(resultado, r.reference));
+    } else if (panelCorta(resultado.estado)) break;
+  }
+  return resumen;
 }
 
 // Entrega un folio. Devuelve 'entregado', 'error:<código>', 'sin_configurar' u 'omitido'. Nunca lanza: un fallo
@@ -435,9 +646,10 @@ export async function entregarAlPanel(env, referencia, tipo) {
   if (!table || !panelConfigured(env)) return 'sin_configurar';
   try {
     const row = await env.DB.prepare(`SELECT * FROM ${table} WHERE reference = ?1`).bind(referencia).first();
-    // Una fila suprimida (ARCO) nunca se entrega; una ya entregada u omitida no se repite.
+    // Una fila suprimida (ARCO o plazo) nunca se entrega; una ya entregada u omitida no se repite.
     if (!row || row.suppressed_at || !isPendingPanel(row.panel_status)) return 'omitido';
     if (tipo === 'cita' && citaCerrada(row.status)) return 'omitido';
+    if (tipo === 'buzon' && buzonCerrado(row.status)) return 'omitido';
     const cuerpo = JSON.stringify(panelBody(tipo, row));
     const fecha = String(Math.floor(Date.now() / 1000));
     const firma = await hmacSha256Hex(env.MILLA_INTAKE_SECRET, `${fecha}.${cuerpo}`);
@@ -455,8 +667,9 @@ export async function entregarAlPanel(env, referencia, tipo) {
     } catch (err) {
       estado = err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red';
     }
+    // Un 401, 404 o 503 no borra un «pudo llegar» anterior (panelStatusTrasIntento); el cron corta con `estado`.
     const upd = await env.DB.prepare(
-      `UPDATE ${table} SET panel_status = ?1, panel_at = ?2 WHERE reference = ?3 AND ${PANEL_PENDING}`,
+      `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2 WHERE reference = ?3 AND ${PANEL_PENDING}`,
     ).bind(estado, new Date().toISOString(), referencia).run();
     try {
       await revisarTrasEntrega(env, table, tipo, referencia, estado, Boolean(upd?.meta?.changes));
@@ -486,7 +699,7 @@ export async function reintentarPanel(env, limite = PANEL_BATCH) {
   if (!panelConfigured(env)) return resumen;
   const { results } = await env.DB.prepare(
     `SELECT reference, tipo FROM (
-       SELECT reference, 'buzon' AS tipo, panel_at, created_at FROM contact_messages WHERE ${PANEL_PENDING}
+       SELECT reference, 'buzon' AS tipo, panel_at, created_at FROM contact_messages WHERE ${PANEL_PENDING} AND ${BUZON_VIGENTE}
        UNION ALL
        SELECT reference, 'cita' AS tipo, panel_at, created_at FROM advisory_requests WHERE ${PANEL_PENDING} AND ${CITA_VIGENTE})
      ORDER BY panel_at IS NOT NULL, panel_at, created_at LIMIT ?1`,
@@ -543,9 +756,11 @@ async function handleContact(request, env, url, ctx) {
   const reference = await insertWithReference(env, 'FOLIO', (ref) => env.DB.prepare(
     `INSERT INTO contact_messages (reference, created_at, category, matter, name, email, phone, message, related_parties,
       third_party_declared, privacy_accepted, source, ip_hash, status)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, 'nuevo')`,
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, 'nuevo'
+     WHERE ${dentroDelLimite('contact_messages', 12, 13)}`,
   ).bind(ref, createdAt, category, matter, common.name, common.email, common.phone, message, common.relatedParties,
-    common.thirdPartyDataDeclared ? 1 : 0, common.source, hash));
+    common.thirdPartyDataDeclared ? 1 : 0, common.source, hash, unaHoraAntes()));
+  if (!reference) throw new HttpError(429, LIMITE_MSG);
   queuePanel(ctx, env, reference, 'buzon');
 
   const firmText = [
@@ -555,16 +770,16 @@ async function handleContact(request, env, url, ctx) {
     `Origen: ${common.source}`, '', message,
   ].filter((x) => x !== null).join('\n');
   const ackText = [
-    `Hola, ${common.name}:`, '',
+    saludo(common.name), '',
     `Recibimos tu mensaje en el Buzón Jurídico de MILLA ABOGADOS con el folio ${reference}.`,
     'Te responderemos a este correo. Si necesitas agregar información, responde citando tu folio.', '',
-    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado–cliente.',
+    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado-cliente.',
     'No envíes contraseñas, identificaciones completas ni documentos sensibles por este medio.', '',
     'MILLA ABOGADOS',
   ].join('\n');
   const [firm, ack] = await Promise.all([
     sendEmail(env, { to: firmRecipients(env), subject: `Buzón Jurídico · ${category} · ${reference}`, text: firmText, replyTo: common.email }),
-    sendEmail(env, { to: [common.email], subject: `Recibimos tu mensaje · ${reference}`, text: ackText }),
+    enviarAcuse(env, 'contact_messages', reference, common.email, `Recibimos tu mensaje · ${reference}`, ackText),
   ]);
   await env.DB.prepare('UPDATE contact_messages SET email_status = ?1 WHERE reference = ?2').bind(`firma:${firm};acuse:${ack}`, reference).run();
   return json(201, { ok: true, reference, delivery: { email: ack } });
@@ -574,7 +789,8 @@ async function handleAdvisoryGet(env, url) {
   const recipient = url.searchParams.get('recipient') || '';
   const start = url.searchParams.get('start') || '';
   const end = url.searchParams.get('end') || '';
-  if (!RECIPIENTS[recipient] || !isIsoDate(start) || !isIsoDate(end) || start > end || addDays(start, 31) < end) {
+  // Object.hasOwn: «__proto__», «constructor» o «toString» no son agendas aunque el objeto los herede.
+  if (!Object.hasOwn(RECIPIENTS, recipient) || !isIsoDate(start) || !isIsoDate(end) || start > end || addDays(start, 31) < end) {
     throw new HttpError(400, 'Rango inválido.');
   }
   const data = await availability(env, recipient, start, end);
@@ -587,7 +803,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const body = await readJson(request);
   const common = validateCommon(body);
   const recipient = oneLine(body.recipient, 20);
-  if (!RECIPIENTS[recipient]) throw new HttpError(400, 'Elige con quién deseas la videollamada.');
+  if (!Object.hasOwn(RECIPIENTS, recipient)) throw new HttpError(400, 'Elige con quién deseas la videollamada.');
   const topic = oneLine(body.topic, 80);
   if (!TOPICS[recipient].includes(topic)) throw new HttpError(400, 'Elige el tema de la conversación.');
   const context = cleanText(body.context, 5000);
@@ -615,23 +831,39 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   }
 
   const createdAt = new Date().toISOString();
+  const since = unaHoraAntes();
+  const today = mxToday();
+  const OCUPADO = 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.';
   let reference;
   try {
     reference = await insertWithReference(env, 'CITA', (ref) => env.DB.prepare(
-      // Reserva atómica: sólo inserta si nadie ocupa ese horario en las agendas afectadas
-      // («ambos» ocupa la de la Abogada Titular y la del Socio Director).
+      // Reserva atómica: sólo inserta si nadie ocupa ese horario en las agendas afectadas («ambos» ocupa la de la
+      // Abogada Titular y la del Socio Director), si la conexión no pasó del límite por hora y si el correo no tiene
+      // ya MAX_CITAS_VIGENTES citas vigentes. Todo en la misma sentencia, para que una ráfaga no se lo salte.
       `INSERT INTO advisory_requests (reference, created_at, recipient, topic, requested_date, requested_time, name, email, phone,
         context, related_parties, third_party_declared, privacy_accepted, source, ip_hash, status)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?12, ?13, 'pending'
        WHERE NOT EXISTS (SELECT 1 FROM advisory_requests WHERE requested_date = ?5 AND requested_time = ?6
-         AND status IN ('pending','confirmed') AND (recipient = ?3 OR recipient = 'ambos' OR ?3 = 'ambos'))`,
+         AND status IN ('pending','confirmed') AND (recipient = ?3 OR recipient = 'ambos' OR ?3 = 'ambos'))
+       AND ${dentroDelLimite('advisory_requests', 13, 14)}
+       AND (SELECT COUNT(*) FROM advisory_requests WHERE email = ?8 AND status IN ('pending','confirmed')
+         AND requested_date >= ?15) < ${MAX_CITAS_VIGENTES}`,
     ).bind(ref, createdAt, recipient, topic, requestedDate, requestedTime, common.name, common.email, common.phone,
-      context, common.relatedParties, common.source, hash));
+      context, common.relatedParties, common.source, hash, since, today));
   } catch (err) {
-    if (/UNIQUE/i.test(String(err?.message || err))) throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
+    if (/UNIQUE/i.test(String(err?.message || err))) throw new HttpError(409, OCUPADO);
     throw err;
   }
-  if (!reference) throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
+  if (!reference) {
+    // No se insertó: se distingue si fue el límite por conexión, el tope de citas del correo o el horario.
+    const motivo = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM advisory_requests WHERE ip_hash = ?1 AND created_at > ?2) AS envios,
+              (SELECT COUNT(*) FROM advisory_requests WHERE email = ?3 AND status IN ('pending','confirmed') AND requested_date >= ?4) AS vigentes`,
+    ).bind(hash, since, common.email, today).first();
+    if ((motivo?.envios || 0) >= RATE_LIMIT_PER_HOUR) throw new HttpError(429, LIMITE_MSG);
+    if ((motivo?.vigentes || 0) >= MAX_CITAS_VIGENTES) throw new HttpError(409, CITAS_VIGENTES_MSG);
+    throw new HttpError(409, OCUPADO);
+  }
   queuePanel(ctx, env, reference, 'cita');
 
   const row = { reference, recipient, topic, requestedDate, requestedTime, name: common.name, email: common.email, phone: common.phone };
@@ -650,17 +882,17 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     `Origen: ${common.source}`, '', context,
   ].filter((x) => x !== null).join('\n');
   const ackText = [
-    `Hola, ${common.name}:`, '',
+    saludo(common.name), '',
     `Registramos tu solicitud de asesoría virtual con el folio ${reference}.`,
     `Horario propuesto: ${when}.`,
     'El horario queda reservado provisionalmente. Te confirmaremos la cita y el enlace de videollamada a este correo.', '',
     'Si necesitas cambiarla, responde a este correo citando tu folio.',
-    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado–cliente.', '',
+    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado-cliente.', '',
     'MILLA ABOGADOS',
   ].join('\n');
   const [firm, ack] = await Promise.all([
     sendEmail(env, { to: firmRecipients(env), subject: `Asesoría virtual · ${RECIPIENTS[recipient]} · ${requestedDate} ${requestedTime} · ${reference}`, text: firmText, replyTo: common.email }),
-    sendEmail(env, { to: [common.email], subject: `Solicitud de asesoría registrada · ${reference}`, text: ackText }),
+    enviarAcuse(env, 'advisory_requests', reference, common.email, `Solicitud de asesoría registrada · ${reference}`, ackText),
   ]);
   await env.DB.prepare('UPDATE advisory_requests SET cal_status = ?1, cal_booking_uid = ?2, email_status = ?3 WHERE reference = ?4')
     .bind(cal.status, cal.uid, `firma:${firm};acuse:${ack}`, reference).run();
@@ -670,7 +902,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
 async function handleApi(request, env, url, ctx) {
   const { pathname } = url;
   const method = request.method;
-  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking });
+  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking, suprimirEnPanel });
   if (pathname === '/api/config' && method === 'GET') {
     return json(200, { turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || '') : '' }, { 'cache-control': 'public, max-age=300' });
   }
@@ -754,9 +986,13 @@ export default {
     }
     return withSecurityHeaders(response, url, env);
   },
-  // Cada hora (ver triggers.crons en wrangler.jsonc): limpieza de datos técnicos y reintento de lo que no llegó al Panel.
+  // Cada hora (ver triggers.crons en wrangler.jsonc): limpieza de datos técnicos y supresión por plazo de conservación
+  // (que no se propaga al Panel), después las supresiones ARCO que el Panel todavía no confirma y, en paralelo, el
+  // reintento de lo que no llegó al Panel.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(cleanup(env).catch((err) => console.error('limpieza_fallida', err?.message || err)));
+    ctx.waitUntil(cleanup(env).catch((err) => console.error('limpieza_fallida', err?.message || err))
+      .then(() => reintentarSupresionPanel(env))
+      .catch((err) => console.error('panel_supresion_reintento', err?.name || 'error')));
     ctx.waitUntil(reintentarPanel(env).catch((err) => console.error('panel_reintento', err?.name || 'error')));
   },
 };

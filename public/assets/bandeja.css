@@ -65,3 +65,21 @@ dialog .primary,dialog .secondary{margin-top:16px}
 [data-users-list]{padding-left:18px;font-size:14px}
 @media (max-width:860px){.split{grid-template-columns:1fr}.toolbar{grid-template-columns:1fr}.list{max-height:none}.detail dl{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* iOS Safari amplía la página al enfocar un campo de menos de 16 px; en pantallas táctiles los campos van a 16 px. */
+@media (pointer:coarse){input,select,textarea{font-size:16px}}
+.brand picture,.brand img{display:block}
+/* Cambio obligatorio de la contraseña inicial: «Mi cuenta» se abre sola, sin «Cerrar» ni cuentas del equipo. */
+.force-note{margin:14px 0 0;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--warn);background:#fff;font-size:14px;font-weight:600}
+.force-exit{margin-top:18px}
+/* Avisos discretos: entrega al Panel de MILLA (resumen) y lista recortada a 500. */
+.panel-note{margin:0 0 12px;font-size:13px;color:var(--navy-soft)}
+.trunc{margin:0;padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px;color:var(--navy-soft)}
+/* Supresión en el Panel sin confirmar (lista) y tareas a mano tras suprimir (detalle y lista de tareas). */
+.item .flag{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--warn)}
+.panel-note .link{font-size:13px}
+.manual-box{margin:0 0 18px;padding:10px 14px;border:1px solid var(--border);border-left:3px solid var(--warn);background:var(--warm)}
+.manual-box h3{margin:4px 0 8px}.manual-box ul,.manual ul{margin:0 0 8px;padding-left:18px;font-size:14px}.manual-box li,.manual ul li{margin:0 0 6px}
+.manual-box .secondary{margin-top:4px}
+.repedir{margin:0 0 18px}.repedir .empty{margin:0 0 8px}
+ul.manual{list-style:none;padding:0;margin:12px 0 0}ul.manual>li{border-top:1px solid var(--border);padding:12px 0}
+ul.manual .row{margin:0 0 6px;font-size:14px}ul.manual .actions{margin-top:4px}
