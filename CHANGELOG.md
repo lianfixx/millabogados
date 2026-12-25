@@ -2,6 +2,24 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · migración 0006 en producción; la publicación del código espera al Box
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Analiza, razona, audita de fondo realmente y revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta» y, tras un corte, «Algo salió mal mientras trabajabas. Por favor, continúa desde donde te quedaste.» Dentro de su autorización general del 22/12/2026 y del 24/12/2026 (entrada de abajo).
+- Cambios:
+  - En la cuenta, desde la sesión en la nube con el token que el entorno inyecta (el Box se quedó sin saldo y no responde): marcador de Time Travel y exportación completa de la D1 antes de migrar, fuera del repositorio y con permisos 600 (8 tablas, 1 cuenta, 0 mensajes, 0 citas, migraciones 0001 a 0005); después, `wrangler d1 migrations apply --remote` con la 0006.
+  - `wrangler deploy` del commit b8ee94e: falló antes de crear una versión, con `401 Unauthorized` en `POST /accounts/…/workers/assets/upload`. El proxy de la sesión pone el token de la cuenta en cada llamada a la API de Cloudflare y reemplaza la llave temporal que exige la subida de los archivos del sitio. Sigue en línea la versión del 24/12/2026.
+  - `docs/CLOUDFLARE.md`, `CLAUDE_GUIDE.md` y `docs/PENDIENTES.md`: la 0006 queda como aplicada; el Aviso 4.4 y los Términos 1.3 pasan de «publicados» a «listos para publicarse»; se anota que desde la nube no se puede publicar este Worker y que el saldo del Box es pendiente de Emi; `docs/PENDIENTES.md` suma lo que le toca a Claude.
+- Archivos: `docs/CLOUDFLARE.md`, `CLAUDE_GUIDE.md`, `docs/PENDIENTES.md`, este registro.
+- Verificación:
+  - Antes de migrar → aprobado: los `INSERT` del código publicado (8eebfdd) nombran sus columnas, así que la columna nueva no lo afecta; los secretos `HASH_SALT`, `MILLA_INTAKE_SECRET` y `TURNSTILE_SECRET` existen (revisados por nombre); wrangler 4.162.0, igual que el lockfile; Node 24.22.3.
+  - Migración 0006 → aprobado: `privacy_version` existe en `contact_messages` y en `advisory_requests`, y hay 6 migraciones registradas, las mismas que en `migrations/`.
+  - Producción después del intento → aprobado: `/`, `/api/config`, `/aviso-de-privacidad` y `/servicios/fiscal` responden 200, y el Aviso en línea sigue siendo el 4.3.
+  - No ejecutado: la publicación del código y su comprobación en producción.
+- Pendiente:
+  - (Emi) Recargar el Box o indicar otra vía para publicar (`docs/PENDIENTES.md`).
+  - (Backend) Publicar b8ee94e, o el commit que lo suceda, y comprobarlo en producción.
+
 ## 2026-12-25 · auditoría de cumplimiento: adornos, una sola acción, accesibilidad, Aviso 4.4, Términos 1.3 y migración 0006
 
 - Agente: Claude Code (sesión en la nube)

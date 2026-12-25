@@ -137,7 +137,10 @@ documentación de Turnstile (son las que reconoce `TEST_SECRETS` en `src/worker.
 
 Desde la computadora virtual de Emi (Box «main»), con los pasos de `docs/CLOUDFLARE.md`: respaldo de D1, migraciones
 **antes** del código, `wrangler deploy` y comprobación en producción. Publicar requiere autorización de Emi
-(`ia/REGLAS.md`). Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actualizado.
+(`ia/REGLAS.md`). Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actualizado. Desde
+una sesión de Claude en la nube no se puede publicar (la subida de los archivos del sitio responde 401). Al
+25-dic-2026 sigue en línea la versión del 24-dic (Aviso 4.3); la del 25-dic (Aviso 4.4) espera a que el Box tenga
+saldo, con la migración 0006 ya aplicada.
 
 ## Qué funciona y qué falta
 

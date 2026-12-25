@@ -4,6 +4,10 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 
 ## Emi, antes de recibir consultas reales
 
+0. **Saldo del Box.** El Box se quedó sin saldo el 25-dic y desde una sesión en la nube no se pueden subir los
+   archivos del sitio. La versión nueva (Aviso 4.4, Términos 1.3 y todo lo de la auditoría) está en GitHub y la
+   migración 0006 ya está aplicada; falta publicarla. Recargar el Box tiene costo y lo decides tú; con saldo, Claude
+   publica y comprueba en producción.
 1. **Domicilio para recibir notificaciones.** El aviso de privacidad debe decir la identidad y el domicilio del
    responsable (art. 15, fracción I, LFPDPPP). Omitirlo es infracción (art. 58, fracción V), con multa de 100 a
    160,000 UMA (art. 59, fracción II). Basta un domicilio donde se reciban notificaciones; no tiene que ser una
@@ -14,7 +18,7 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 3. **Bandeja.** Volver a entrar a `/bandeja`, cambiar la contraseña si lo pide y borrar los correos con los accesos
    iniciales una vez cambiada.
 4. **Quién revisa la bandeja cada día** (`docs/OPERACION.md`).
-5. **Revisar el Aviso 4.4 y los Términos 1.3** publicados el 25-dic.
+5. **Revisar el Aviso 4.4 y los Términos 1.3**, listos para publicarse (en línea siguen el 4.3 y el 1.2).
 
 ## Emi, cuando pueda
 
@@ -40,6 +44,16 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
   de la firma lo integre, el art. 42 de la Ley de Profesiones sujeta la publicidad a la ética del colegio respectivo.
   Por eso: un «desde» o un precio sólo de la primera revisión, ninguna garantía de resultado y casos sólo anonimizados
   y con autorización escrita del cliente.
+
+## Claude, cuando se pueda
+
+- **Publicar** la versión nueva desde el Box: traer la rama por HTTPS (el repositorio es público), comprobar que el
+  commit coincide con el de GitHub, `npm ci && npm test`, respaldo y `wrangler deploy` (la 0006 ya está aplicada), y
+  comprobar en producción.
+- **Correo:** poner `MAIL_FROM` en cuanto Resend verifique el dominio de envío.
+- **Cal.com:** poner los `CAL_EVENT_*` en cuanto Emi termine los pasos de `docs/CALCOM.md`.
+- **Dominio:** cuando `millabogados.mx` exista, agregarlo al widget de Turnstile y seguir los pasos de `docs/CLOUDFLARE.md`.
+- **Conservación en el Panel:** la columna `panel_conservados` necesita una migración nueva.
 
 ## Fuera del sitio
 
