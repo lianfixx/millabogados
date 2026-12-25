@@ -2,6 +2,35 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-24 · publicación del sitio con la migración 0005 y prueba de punta a punta en producción
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 24/12/2026, el mismo «Sí» de la entrada de abajo («…y publico el sitio con la migración 0005»), dentro de su autorización general («AUDITA A FONDO Y CONTINÚA HASTA QUE ACABES»). Horas en UTC; en Ciudad de México todo ocurrió el 24/12/2026.
+- Cambios:
+  - En la cuenta, desde el Box y con el mismo árbol que el commit 02147da: respaldo completo de la D1 con `wrangler d1 export` antes de migrar (fuera del repositorio, sólo legible por su dueño); `wrangler d1 migrations apply --remote` con la 0005; `wrangler deploy`, que dejó la versión nueva al 100 % con el cron `7 * * * *`.
+  - `docs/CLOUDFLARE.md` da por hecho lo que dependía de esta publicación (Aviso 4.3 y Términos 1.2 publicados, Workers Issues activo, cambio de nombre de la cookie) y fija dos reglas: si cambia en el código una regla que el Aviso describe, el Aviso cambia en el mismo commit con versión y fecha nuevas; y si sale del Aviso la frase de la IP, en el mismo commit se apaga Issues y se revisa qué guardan los registros de los rechazos. También anota que Turnstile rechaza los navegadores automatizados (los envíos de prueba por formulario los hace una persona), qué crea en el Panel cada categoría del buzón (prospecto sólo con «Consulta inicial» y «Alianza o asunto corporativo») y que la cuenta tiene Workers Paid (1000 consultas a D1 por invocación). El comentario de Issues en `wrangler.jsonc` dice lo mismo; no cambia lo publicado.
+- Archivos: `docs/CLOUDFLARE.md`, `wrangler.jsonc` (comentario), este registro.
+- Verificación:
+  - Migración 0005 → aprobado: 4 columnas nuevas en cada tabla de folios, 6 índices, ninguna migración pendiente y ningún folio con supresión pendiente; antes de migrar había 1 cuenta, 0 mensajes y 0 citas.
+  - Archivos servidos → aprobado: las 10 páginas, `app.js`, `site.css`, `bandeja.js`, `bandeja.css`, `sitemap.xml`, `robots.txt` y el manifiesto son idénticos byte a byte a `public/`; los 30 recursos internos responden 200 y existen todas las anclas.
+  - Cabeceras y API → aprobado: cabeceras de seguridad, `x-robots-tag: noindex, nofollow` en workers.dev, `no-store` en `/bandeja`; 401 sin sesión, 403 con otro origen, 405 y 404 donde corresponde; las URL de versión responden 404.
+  - Panel de MILLA → aprobado: el asistente con modelo está apagado (no existen `ASSISTANT_ENABLED` ni `ANTHROPIC_API_KEY`, y `lib/asistente-servidor.ts` del repositorio del Panel exige ambos); sus dos rutas de entrada responden 401 sin firma.
+  - Workers Issues → aprobado: 0 problemas desde la publicación; las corridas del cron de las 00:07 y la 01:07 UTC del 25/12 terminaron sin errores ni advertencias.
+  - Punta a punta con un folio ficticio del buzón («Seguimiento de atención», formato real, insertado en la D1) → aprobado. El cron de las 00:07 UTC lo entregó (`panel_status = 'entregado'`) y el Panel creó la tarea «Responder» con dueño `sistema:sitio`, su lote de importación y su `intake.create`; con esa categoría no se crea prospecto. La cancelación ARCO se simuló con la misma sentencia que usa la bandeja (datos vaciados, folio archivado, `supresion_tipo = 'arco'`, `panel_supresion = 'pendiente'`). El cron de la 01:07 UTC la pidió al Panel: `panel_supresion = 'hecho'`, la bitácora del sitio guardó «Datos suprimidos también en el Panel de MILLA (1 registro).» y en el Panel la tarea quedó «Datos suprimidos (<folio>)», con `data` sin nada personal ni texto libre y un `intake.suppress` con 1 registro suprimido y 0 conservados. Después se borraron el folio, su entrada de bitácora, la tarea, el lote y los dos eventos de auditoría: el sitio quedó con 0 mensajes, 0 citas y 0 entradas de bitácora, y el Panel con 0 registros, 0 lotes y 0 eventos de auditoría, como antes de la prueba.
+  - Turnstile en el Chrome automatizado del Box → bloqueado, como se esperaba: el widget carga con la clave correcta, Cloudflare rechaza la verificación y el formulario muestra su aviso sin perder lo escrito. No se intentó rodearlo.
+  - `npm test` (Node 24.22.3) → aprobado (109/109); `wrangler deploy --dry-run` → aprobado.
+  - No ejecutado: la supresión desde la bandeja (`POST /api/admin/item/suppress`) y `GET /api/admin/manual`, que necesitan la sesión de Emi; un envío real del buzón y una cita, que requieren a una persona por Turnstile; la prueba de Issues con un error provocado, que necesita una forma controlada de provocarlo.
+- Pendiente:
+  - (Emi) Volver a entrar a `/bandeja` (la publicación cerró las sesiones) y seguir lo que pida.
+  - (Emi) Desde su teléfono, enviar un mensaje del buzón y pedir una cita con datos ficticios; con eso se prueba Turnstile con una persona. Después, suprimir los dos desde la bandeja, comprobar en el Panel «Datos suprimidos» y borrar los folios de prueba de las dos bases.
+  - (Emi) Revisar la redacción ya publicada de las secciones 04 y 06 del Aviso 4.3 y de los Términos 1.2: su «Sí» fue a publicar esta versión, no a cada frase. Una observación se publica como versión nueva y, si sale la frase de la IP, con la regla de arriba.
+  - (Emi) Crear la automatización de Issues o, mientras no exista, revisar a diario Issues y el resumen de la bandeja. Siguen abiertos, entre otros, Resend, el dominio `millabogados.mx`, el domicilio, la cifra `MAX_CITAS_VIGENTES`, la prueba en Safari e iPhone reales y el proveedor, cifrado y retención de los respaldos (ver las entradas de abajo).
+  - (Emi) Unificar el correo de consultas (FE-10): el JSON-LD y la nota de la agenda dan la dirección jurídica de la Abogada Titular, y la sección de contacto y el Aviso dan socios@.
+  - (Backend) Una forma controlada de provocar un error de prueba en producción, para revisar qué guarda una ocurrencia de Issues (en especial si guarda la IP).
+  - (Backend) `HEAD /api/config` responde 404 (sólo acepta GET): aceptar HEAD o responder 405 con `Allow: GET` en la próxima publicación.
+  - (Backend) La columna `panel_conservados` ya no cabe en la 0005, que está aplicada y no se modifica: requiere una migración nueva.
+  - Conocido: `/404` responde 200 con la página de error; lleva `noindex` y ninguna página la enlaza.
+
 ## 2026-12-24 · excepción del control de secretos para la llave aleatoria de la prueba del Panel y commit de las rondas 2 a 4
 
 - Agente: Claude Code (sesión en la nube)
