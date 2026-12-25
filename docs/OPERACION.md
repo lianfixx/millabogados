@@ -29,6 +29,17 @@ Para quien atiende las consultas y las citas que llegan por el sitio. La parte t
 - Datos de niñas, niños o adolescentes: sólo edad o iniciales.
 - No prometas resultados ni plazos que no dependen de la firma.
 
+## Si alguien manda datos sensibles
+
+El Aviso promete no usarlos sin un consentimiento por escrito y firmado (arts. 2, fracción VI, y 8 de la LFPDPPP).
+Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opiniones políticas o vida sexual.
+
+1. No los copies a otro lado ni los reenvíes.
+2. Si el asunto los necesita, pide a la persona su consentimiento por escrito, con firma autógrafa o electrónica, y
+   guárdalo en el Panel con el asunto.
+3. Si no lo da, o si no hacen falta, borra esos datos: pide a la cuenta titular «Suprimir datos» en el folio y sigue el
+   asunto con un mensaje nuevo que no los incluya. Suprime también el correo donde vengan.
+
 ## Solicitudes de derechos ARCO
 
 - Llegan a `socios@millabogados.com` o por cualquier canal de la firma. Antes de actuar, comprueba la identidad de quien pide.
@@ -39,8 +50,16 @@ Para quien atiende las consultas y las citas que llegan por el sitio. La parte t
 
 ## Panel de MILLA
 
-Cada folio llega al Panel de MILLA como prospecto con una tarea. La bandeja es para el primer contacto; el
-seguimiento de un asunto aceptado se lleva en el Panel.
+Cada folio llega solo, y allá se ve según lo que pidió la persona:
+
+- **Consulta inicial o propuesta de alianza:** un prospecto en Clientes y una tarea «Responder».
+- **Sugerencia o seguimiento:** sólo la tarea, con los datos de contacto.
+- **Cita:** un prospecto en Clientes y la reunión en Agenda, por confirmar.
+
+La bandeja es para el primer contacto; el seguimiento de un asunto aceptado se lleva en el Panel. Lo que cambias en la
+bandeja pasa solo al Panel: una cita confirmada o cancelada cambia el título de su reunión, y un mensaje «En revisión»
+o «Respondido» mueve su tarea a «En curso» o «Por revisar». Al revés no: si mueves la reunión en el Panel, cambia
+también la cita en la bandeja. Si el Panel no tomó un cambio, la bandeja lo dice y lo repite cada hora.
 
 ## Errores y respaldo
 

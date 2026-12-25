@@ -44,7 +44,8 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
 
 ## Lo que hace Claude
 
-8. Pone los números en `CAL_EVENT_ERIKA`, `CAL_EVENT_SOCIOS` y `CAL_EVENT_AMBOS` de `wrangler.jsonc`, corre las
+8. Pone los números en `CAL_EVENT_ERIKA` y `CAL_EVENT_SOCIOS` de `wrangler.jsonc` (`CAL_EVENT_AMBOS` se queda vacío hasta
+   resolver «Coordinación conjunta»), corre las
    pruebas y publica desde el Box (publicar después no borra el secreto).
 9. Comprueba que `GET /api/advisory` responde con `"source": "calendar"` en cada agenda configurada.
 

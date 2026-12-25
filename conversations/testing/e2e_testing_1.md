@@ -1,3 +1,6 @@
+> **Archivo histórico, en inglés.** Es del rediseño anterior a la reconstrucción del 30-nov-2026 y no describe el sitio
+> actual. Lo vigente está en `CLAUDE_GUIDE.md` y `docs/PENDIENTES.md`.
+
 # E2E Testing Agent — Briefing
 
 **Mission:** Generate comprehensive E2E opaque-box test suite (Tiers 1-4) for millabogados.com redesign.

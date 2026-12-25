@@ -34,8 +34,10 @@ millabogados/
 │   ├── assets/bandeja.js, bandeja.css
 │   └── fonts/, og-image.jpg, iconos, site.webmanifest, robots.txt, sitemap.xml
 ├── src/worker.js              ← API pública (/api/config, /api/contact, /api/advisory), cabeceras, redirecciones
+├── src/constantes.js          ← Versión del Aviso y de la API de Cal.com. El módulo principal sólo puede exportar
+│                                funciones u objetos: un texto exportado ahí impide que el Worker arranque
 ├── src/admin.js               ← Bandeja (/api/admin/*), conservación de 12 meses, supresión y entrega al Panel
-├── migrations/0001…0006       ← Esquema D1. Nunca se reescribe una migración aplicada: se agrega otra
+├── migrations/0001…0007       ← Esquema D1. Nunca se reescribe una migración aplicada: se agrega otra
 ├── tests/worker.test.mjs      ← Pruebas (npm test)
 ├── wrangler.jsonc             ← Configuración de Cloudflare (sin secretos)
 ├── docs/CLOUDFLARE.md         ← Arquitectura, secretos, publicación, respaldo, dominio, correo, bandeja, Panel
@@ -71,14 +73,26 @@ La escultura «Equilibrio 01» es el SVG animado original.
 - **No inventar datos de la firma** (cédulas, universidades, años, casos, clientes, reseñas). Lo que falta está en
   `docs/PENDIENTES.md`.
 
+## Skills y herramientas con las que se trabaja este sitio
+
+- **`paginas-de-venta`:** el método de Emi para páginas que venden un servicio (una promesa, una sola acción, objeciones
+  resueltas, prueba real). De ahí salen la acción única «Agendar consulta», el orden de la portada y la lista de lo que
+  falta: precio, garantía y casos.
+- **`panel-firma`:** cómo es el Panel y qué no se toca de Castorena.
+- **Comprobación:** Playwright con teléfono y escritorio, axe (WCAG 2.2 AA) y `tools/arranque.mjs` en el motor real.
+- **Documentación vigente:** la de Cloudflare, Resend y Cal.com, y las leyes citadas en su texto del DOF. No se escribe
+  de memoria.
+- **Pendiente de Emi:** la propuesta de mejoras se hizo por escrito y numerada (30-nov-2026), no como archivo de Claude
+  Design; si la quiere también ahí, se hace sobre la versión publicada.
+
 ## Confianza sin manipulación (criterios con fuente)
 
 - Mostrar que hay personas y una organización real detrás, facilitar el contacto y respaldar lo que se afirma
   (Stanford Web Credibility Project, «Guidelines», puntos 1 a 5: credibility.stanford.edu/guidelines).
 - Los patrones engañosos suben conversiones a costa del usuario y dañan la confianza (Nielsen Norman Group,
   «Deceptive Patterns in UX»: nngroup.com/articles/deceptive-patterns).
-- Aplicado aquí: quién lleva el asunto, qué incluye la primera revisión, plazos de respuesta reales, avisos claros
-  antes de cada casilla y lenguaje sin tecnicismos.
+- Aplicado aquí: quién lleva el asunto, qué incluye la primera revisión, avisos claros antes de cada casilla y lenguaje
+  sin tecnicismos. El sitio no promete un plazo de respuesta porque Emi no lo ha fijado.
 
 ---
 
@@ -113,7 +127,7 @@ Contraste mínimo 4.5:1 para texto (WCAG 2.2 AA). El dorado claro sólo va sobre
 | Buzón, agenda o animaciones | `public/assets/app.js` |
 | Validación, folios, correos, Cal.com | `src/worker.js` (+ prueba en `tests/worker.test.mjs`) |
 | Bandeja, conservación, supresión, Panel | `src/admin.js` (+ prueba) |
-| Aviso de Privacidad | `public/aviso-de-privacidad.html` y `AVISO_VERSION` en `src/worker.js` (una prueba exige que coincidan) |
+| Aviso de Privacidad | `public/aviso-de-privacidad.html` y `AVISO_VERSION` en `src/constantes.js` (una prueba exige que coincidan) |
 | Esquema de datos | nueva migración `migrations/000N_….sql` |
 
 Un cambio en lo que el sistema hace con los datos cambia el Aviso en el mismo commit, con versión y fecha nuevas.
@@ -124,8 +138,8 @@ Un cambio en lo que el sistema hace con los datos cambia el Aviso en el mismo co
 npm ci
 npm run db:migrate:local
 npm run dev        # http://127.0.0.1:8787 (Worker + D1 local)
-npm test           # 115 pruebas
-npm run check      # sintaxis y wrangler deploy --dry-run
+npm test           # 119 pruebas
+npm run check      # sintaxis, wrangler deploy --dry-run y arranque en el motor real (tools/arranque.mjs)
 ```
 
 Como `TURNSTILE_SITE_KEY` está en `wrangler.jsonc`, sin `TURNSTILE_SECRET` el Worker rechaza los envíos con 503
@@ -140,17 +154,17 @@ Desde la computadora virtual de Emi (Box «main»), con los pasos de `docs/CLOUD
 (`ia/REGLAS.md`). Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actualizado. Desde
 una sesión de Claude en la nube no se puede publicar (la subida de los archivos del sitio responde 401). Al
 25-dic-2026 sigue en línea la versión del 24-dic (Aviso 4.3); la del 25-dic (Aviso 4.4) espera a que el Box tenga
-saldo, con la migración 0006 ya aplicada.
+saldo.
 
 ## Qué funciona y qué falta
 
 | Componente | Estado |
 |---|---|
-| Buzón Jurídico | Funciona: valida en navegador y servidor, Turnstile, folio, D1 y entrega al Panel. Correo con Resend en cuanto Emi dé de alta el dominio de envío. |
-| Agenda | Funciona en modo local: días hábiles sin días de descanso obligatorio, horario provisional y confirmación manual. Cal.com al final. |
+| Buzón Jurídico | Funciona en pruebas; falta el primer envío real de Emi. Valida en navegador y servidor, Turnstile, folio, D1 y entrega al Panel. Correo con Resend en cuanto Emi dé de alta el dominio de envío. |
+| Agenda | Funciona en pruebas y en modo local; falta la primera cita real de Emi: días hábiles sin días de descanso obligatorio, horario provisional y confirmación manual. Cal.com al final. |
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: consultas, citas, estados, notas, exportación, supresión ARCO y bitácora. |
-| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. |
+| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada, respondido…) también, en cuanto se publiquen las dos partes. |
 | Dominio | `millabogados.mx` pendiente de compra; mientras, `*.workers.dev` con `noindex`. |
 | Datos de la firma | Faltan domicilio, universidad de cada título, cédulas, colegio, precio y fotos (`docs/PENDIENTES.md`). |
 

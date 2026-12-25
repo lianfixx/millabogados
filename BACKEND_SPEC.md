@@ -8,9 +8,9 @@
 
 | Pieza | Qué es |
 |---|---|
-| Worker `millabogados` | `src/worker.js` (API pública, cabeceras, redirecciones) y `src/admin.js` (bandeja, conservación, supresión, Panel). Sirve `public/` como archivos estáticos con `run_worker_first`. |
-| D1 `millabogados` | Folios del buzón y de la agenda, cuentas de la bandeja, notas y bitácora. Esquema en `migrations/0001…0006`. |
-| Cron `7 * * * *` | Cada hora: limpieza (huellas de conexión, intentos de acceso, sesiones vencidas, conservación de 12 meses), reintentos de entrega y de supresión en el Panel. |
+| Worker `millabogados` | `src/worker.js` (API pública, cabeceras, redirecciones), `src/constantes.js` (versión del Aviso y de la API de Cal.com) y `src/admin.js` (bandeja, conservación, supresión, Panel). Sirve `public/` como archivos estáticos con `run_worker_first`. |
+| D1 `millabogados` | Folios del buzón y de la agenda, cuentas de la bandeja, notas y bitácora. Esquema en `migrations/0001…0007`. |
+| Cron `7 * * * *` | Cada hora: limpieza (huellas de conexión, intentos de acceso, sesiones vencidas, conservación de 12 meses), reintentos de entrega, de supresión y de estado en el Panel. |
 | `PANEL` (Service Binding) | Llama a `panel-milla` sin salir a internet; cada envío va firmado con `MILLA_INTAKE_SECRET`. |
 | Turnstile | Verificación de Cloudflare en los dos formularios; si falta el secreto con la clave pública configurada, el servidor rechaza con 503. |
 | Resend (pendiente) | Avisos a la firma y acuse al remitente, en cuanto haya dominio de envío verificado y `RESEND_API_KEY` + `MAIL_FROM`. |
@@ -19,7 +19,7 @@
 ## API pública
 
 Todas las respuestas son JSON con `cache-control: no-store` salvo `/api/config`. Los `POST` exigen
-`content-type: application/json`, mismo origen y un cuerpo de 32 KB como máximo. `HEAD` se responde como `GET`, sin cuerpo.
+`content-type: application/json`, mismo origen y un cuerpo de 32 768 caracteres como máximo. `HEAD` se responde como `GET`, sin cuerpo.
 
 ### `GET /api/config`
 `{ turnstileSiteKey }`: la clave pública de Turnstile, o vacía si el secreto no está cargado.
@@ -59,13 +59,15 @@ Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los d�
   `item/suppress`, `item/panel-supresion`, `manual`, `revision`, `item/manual`, `export`, `users`, `users/active`.
 - **Estados del buzón:** Nuevo · En revisión · Respondido · Archivado · No deseado.
 - **Estados de las citas:** Por confirmar · Confirmada · No confirmada · Cancelada · Realizada · No asistió.
-- **Bitácora:** cada cambio de estado, nota, exportación, supresión y entrega al Panel queda en `admin_audit`.
+- **Bitácora:** cada acceso, cambio de estado, nota, exportación, supresión y su respuesta en el Panel queda en `admin_audit`.
+  La entrega de un folio no va ahí: su resultado está en `panel_status` y `panel_at` del folio.
+- **Estado en el Panel:** cada cambio de estado se avisa solo al Panel de MILLA y, si no lo toma, se reintenta cada hora.
 
 ## Datos (D1)
 
 | Tabla | Contenido |
 |---|---|
-| `contact_messages` | Folios del buzón: datos de contacto, relato, personas relacionadas, origen, estado, correos, entrega y supresión en el Panel, supresión local y versión del Aviso aceptada. |
+| `contact_messages` | Folios del buzón: datos de contacto, relato, personas relacionadas, origen, estado, correos, entrega, estado y supresión en el Panel, supresión local y versión del Aviso aceptada. |
 | `advisory_requests` | Folios de citas: los mismos datos más agenda, tema, fecha, hora y estado de Cal.com. |
 | `admin_users`, `admin_sessions`, `admin_login_attempts` | Cuentas, sesiones e intentos de acceso de la bandeja. |
 | `admin_notes`, `admin_audit` | Notas internas por folio y bitácora. |
@@ -73,7 +75,8 @@ Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los d�
 ## Datos personales
 
 - Conservación: un folio cerrado se suprime en el sitio 12 meses después de su última actividad; los abiertos nunca.
-  Se conservan el folio, las fechas, el estado y la bitácora; el Panel no se toca y queda la tarea de revisarlo allá.
+  Se conservan el folio, las fechas, el tipo de mensaje y la materia (o la agenda, el tema y el horario), el estado y la
+  bitácora; el Panel no se toca y queda la tarea de revisarlo allá.
 - Supresión ARCO desde la bandeja, propagada al Panel; lo que no se puede hacer solo queda como pendiente manual.
 - El Aviso de Privacidad (versión 4.4) describe exactamente este tratamiento. Si el código cambia lo que hace con los
   datos, el Aviso cambia en el mismo commit y `AVISO_VERSION` sube con él.

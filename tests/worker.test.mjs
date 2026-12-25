@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, randomBytes } from 'node:crypto';
-import worker, { AVISO_VERSION, bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel } from '../src/worker.js';
+import * as moduloPrincipal from '../src/worker.js';
+import { AVISO_VERSION } from '../src/constantes.js';
+import worker, { bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel, reintentarEstadoPanel } from '../src/worker.js';
 import { hashPassword, cleanup, limiteConservacion, limpiarMotivo } from '../src/admin.js';
 
-const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql'];
+const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql', '0007_estado_en_panel.sql'];
 const readMigration = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8');
 const MIGRATION = MIGRATION_FILES.map(readMigration).join('\n');
 
@@ -621,6 +623,7 @@ test('agenda: rechaza días inhábiles y los devuelve en «closed» para el cale
 // ---------- Conexión con el Panel de MILLA ----------
 const PANEL_URL = 'https://panel-milla.internal/api/intake';
 const PANEL_SUPRIMIR_URL = 'https://panel-milla.internal/api/intake/suprimir';
+const PANEL_ESTADO_URL = 'https://panel-milla.internal/api/intake/estado';
 // Panel simulado: comprueba la firma HMAC-SHA256 (fecha + '.' + cuerpo) y la ventana de ±300 s, como el Panel real.
 // Sin `responder`, se comporta como el contrato: la entrega crea 2 registros por folio (cliente y tarea o evento) o
 // responde «duplicado», y la supresión responde «suprimido» con los registros de ese folio o «sin_registros».
@@ -634,6 +637,7 @@ function panelMock(clave, responder) {
       creados.set(folio, 0);
       return Response.json(n ? { status: 'suprimido', registros: n } : { status: 'sin_registros' });
     }
+    if (url === PANEL_ESTADO_URL) return Response.json({ status: creados.get(folio) ? 'actualizado' : 'sin_registros' });
     if (creados.has(folio)) return Response.json({ status: 'duplicado' });
     creados.set(folio, 2);
     return Response.json({ status: 'creado' }, { status: 201 });
@@ -653,6 +657,8 @@ function panelMock(clave, responder) {
   };
 }
 const entregas = (panel) => panel.recibidos.filter((r) => r.url === PANEL_URL);
+const estados = (panel) => panel.recibidos.filter((r) => r.url === PANEL_ESTADO_URL);
+const estadoRow = (table, ref) => env.DB._db.prepare(`SELECT panel_estado, panel_estado_at FROM ${table} WHERE reference = ?`).get(ref);
 const supresiones = (panel) => panel.recibidos.filter((r) => r.url === PANEL_SUPRIMIR_URL);
 const supresionRow = (table, ref) => env.DB._db.prepare(`SELECT panel_supresion, panel_supresion_at FROM ${table} WHERE reference = ?`).get(ref);
 const makeCtx = () => {
@@ -884,21 +890,100 @@ test('panel: no envía citas canceladas o no confirmadas en la bandeja; si se re
   assert.equal(panelRow('advisory_requests', b.data.reference).panel_status, 'error:503');
 });
 
-test('panel: cancelar en la bandeja una cita ya entregada pide cancelarla también en el Panel', async () => {
+test('panel: el estado que se cambia en la bandeja llega solo al Panel, en citas y en mensajes', async () => {
   await addAdmin();
   const { cookie } = await adminLogin();
-  conectarPanel();
+  const panel = conectarPanel();
+  const ctx = makeCtx();
+  const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
+  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  await ctx.settle();
+  assert.equal(estados(panel).length, 0, 'el estado inicial no se avisa');
+  const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'cancelled' } });
+  assert.deepEqual([r.res.status, r.data.panel, r.data.pendientes], [200, 'hecho', []]);
+  const [{ url, init, body, valida }] = estados(panel);
+  assert.equal(url, PANEL_ESTADO_URL);
+  assert.ok(valida, 'firmado igual que la entrega');
+  assert.equal(init.redirect, 'manual');
+  const fila = env.DB._db.prepare('SELECT status, updated_at FROM advisory_requests').get();
+  assert.deepEqual(body, { folio: a.data.reference, tipo: 'cita', estado: 'cancelled', actualizado: fila.updated_at }, 'sin datos de la persona');
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
+  assert.equal(env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'estado' AND reference = ?").get(a.data.reference).detail, 'Por confirmar → Cancelada');
+  const m = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: b.data.reference, status: 'respondido' } });
+  assert.equal(m.data.panel, 'hecho');
+  assert.deepEqual([estados(panel).at(-1).body.tipo, estados(panel).at(-1).body.estado], ['buzon', 'respondido']);
+  await worker.scheduled({}, env, ctx);
+  await ctx.settle();
+  assert.equal(estados(panel).length, 2, 'lo hecho no se repite');
+  assert.equal((await adm('/api/admin/summary', cookie)).data.panel.estados, 0);
+});
+
+test('panel: si el Panel no toma el cambio de estado, se dice por qué, se cuenta en el resumen y el cron lo repite', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const ctx = makeCtx();
+  let caido = false;
+  const base = conectarPanel();
+  const normal = base.fetch;
+  base.fetch = (url, init) => (caido && url === PANEL_ESTADO_URL ? Promise.resolve(new Response('no', { status: 404 })) : normal(url, init));
+  const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
+  await ctx.settle();
+  caido = true;
+  const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'confirmed' } });
+  assert.equal(r.res.status, 200, 'el cambio se guarda aunque el Panel no responda');
+  assert.equal(r.data.panel, 'error:404');
+  assert.match(r.data.pendientes[0], /todavía no muestra este cambio del folio CITA-.* \(el Panel todavía no tiene publicada esa función\)\. El sitio vuelve a avisarle cada hora\.$/);
+  assert.equal((await adm('/api/admin/summary', cookie)).data.panel.estados, 1);
+  await worker.scheduled({}, env, ctx);
+  await ctx.settle();
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'error:404');
+  caido = false;
+  assert.deepEqual(await reintentarEstadoPanel(env), { intentos: 1, hechos: 1 });
+  assert.equal(estados(base).at(-1).body.estado, 'confirmed');
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
+  assert.equal((await adm('/api/admin/summary', cookie)).data.panel.estados, 0);
+});
+
+test('panel: un folio que cambió antes de llegar al Panel avisa su estado al entregarse; uno cancelado sin entregar no se envía', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  conectarPanel(() => new Response('no', { status: 503 }));
+  const ctx = makeCtx();
+  const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
+  const b = await callCtx('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '13:00' }) }, ctx);
+  await ctx.settle();
+  for (const [ref, status] of [[a.data.reference, 'confirmed'], [b.data.reference, 'cancelled']]) {
+    const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref, status } });
+    assert.deepEqual([r.data.panel, r.data.pendientes], ['omitido', []], 'todavía no hay nada allá que cambiar');
+  }
+  const panel = conectarPanel();
+  await worker.scheduled({}, env, ctx);
+  await ctx.settle();
+  assert.deepEqual(entregas(panel).map((x) => x.body.folio), [a.data.reference]);
+  assert.deepEqual(estados(panel).map((x) => [x.body.folio, x.body.estado]), [[a.data.reference, 'confirmed']]);
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
+});
+
+test('panel: un segundo cambio durante el aviso no se da por hecho con el resultado del primero', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const base = conectarPanel();
+  const normal = base.fetch;
   const ctx = makeCtx();
   const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
   await ctx.settle();
-  const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'cancelled' } });
-  assert.equal(r.res.status, 200);
-  assert.ok(r.data.pendientes.some((x) => x.includes('Cancela también en el Panel de MILLA') && x.includes(a.data.reference)));
-  const hist = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'estado' AND reference = ?").get(a.data.reference);
-  assert.match(hist.detail, /Falta: Cancela también en el Panel de MILLA/, 'queda en la bitácora del folio');
-  const otra = await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '13:00' }) });
-  const r2 = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: otra.data.reference, status: 'confirmed' } });
-  assert.deepEqual(r2.data.pendientes, [], 'otros cambios de estado no piden nada');
+  base.fetch = async (url, init) => {
+    if (url === PANEL_ESTADO_URL) {
+      env.DB._db.prepare("UPDATE advisory_requests SET status = 'cancelled', updated_at = '2099-01-01T00:00:00.000Z', panel_estado = 'pendiente', panel_estado_at = '2099-01-01T00:00:00.000Z' WHERE reference = ?").run(a.data.reference);
+    }
+    return normal(url, init);
+  };
+  await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'confirmed' } });
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'pendiente', 'sigue pendiente el cambio más nuevo');
+  base.fetch = normal;
+  await reintentarEstadoPanel(env);
+  assert.equal(estados(base).at(-1).body.estado, 'cancelled');
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
 });
 
 test('panel: si el envío no se confirmó pero pudo llegar, la supresión también se pide al Panel; un rechazo del Panel no la necesita', async () => {
@@ -2566,4 +2651,10 @@ test('redirecciones: http pasa a https y las URL duplicadas usan 301', async () 
   env.ASSETS = { fetch: async () => new Response(null, { status: 307, headers: { location: 'https://otro.example/' } }) };
   res = await worker.fetch(new Request(ORIGIN + '/x.html'), env);
   assert.equal(res.status, 307, 'no convierte redirecciones a otro dominio');
+});
+
+test('el módulo principal sólo exporta funciones u objetos: con un texto o un número, workerd no arranca', () => {
+  for (const [nombre, valor] of Object.entries(moduloPrincipal)) {
+    assert.ok(typeof valor === 'function' || (typeof valor === 'object' && valor !== null), `«${nombre}» no puede exportarse desde src/worker.js`);
+  }
 });

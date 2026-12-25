@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "test": "node --test tests/worker.test.mjs",
-    "check": "node --check src/worker.js && node --check public/assets/app.js && wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "check": "node --check src/worker.js && node --check src/admin.js && node --check public/assets/app.js && node --check public/assets/bandeja.js && wrangler deploy --dry-run --outdir .wrangler/dry-run && node tools/arranque.mjs",
     "db:migrate:local": "wrangler d1 migrations apply millabogados --local",
     "db:migrate:remote": "wrangler d1 migrations apply millabogados --remote",
     "deploy": "wrangler deploy",

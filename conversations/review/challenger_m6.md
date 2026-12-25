@@ -1,3 +1,6 @@
+> **Archivo histórico, en inglés.** Es del rediseño anterior a la reconstrucción del 30-nov-2026 y no describe el sitio
+> actual. Lo vigente está en `CLAUDE_GUIDE.md` y `docs/PENDIENTES.md`.
+
 # Challenger M6 — Adversarial Verification
 
 **Mission:** Execute empirical stress testing and adversarial validation on the complete millabogados.com codebase.

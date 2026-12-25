@@ -5,10 +5,11 @@
 // Variables y secretos: ver docs/CLOUDFLARE.md. Ningún secreto vive en el repositorio.
 
 import {
-  handleAdmin, AdminError, cleanup, avisoPanel, resultadoSupresionPanel, pendienteConservados, esTareaConservados, auditarSistema,
+  handleAdmin, AdminError, cleanup, resultadoSupresionPanel, pendienteConservados, esTareaConservados, auditarSistema,
   leerTexto, MOTIVO_PANEL, revisionPlazoPanel,
   PANEL_PENDING, CITA_VIGENTE, BUZON_VIGENTE, citaCerrada, buzonCerrado, panelAlcanzado, panelStatusTrasIntento,
 } from './admin.js';
+import { AVISO_VERSION, CAL_BOOKINGS_VERSION } from './constantes.js';
 
 const TZ = 'America/Mexico_City';
 // México no aplica horario de verano desde 2022: Ciudad de México es UTC-6 todo el año.
@@ -52,6 +53,10 @@ const cleanText = (value, max) => {
   return text;
 };
 const oneLine = (value, max) => cleanText(value, max).replace(/\s+/g, ' ');
+
+// '2026-12-28' → 'lunes, 28 de diciembre de 2026'.
+const fechaLarga = (isoDate) => new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  .format(new Date(`${isoDate}T12:00:00Z`));
 
 const EMAIL_RE = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]{2,}$/;
 const PHONE_RE = /^[+()\d\s.-]{7,40}$/;
@@ -266,9 +271,6 @@ const calEventId = (env, recipient) => {
 };
 const calConfigured = (env, recipient) => Boolean(env.CAL_API_KEY && calEventId(env, recipient));
 
-// Versiones de la API v2 de Cal.com que su documentación exige por ruta (consultada el 25-dic-2026): 2024-09-04 para
-// /v2/slots y 2026-02-25 para crear y cancelar reservas. Con otro valor, Cal.com responde con una versión anterior.
-export const CAL_BOOKINGS_VERSION = '2026-02-25';
 // Horarios libres según Cal.com, como { 'AAAA-MM-DD': Set('HH:MM') } en hora de Ciudad de México.
 export async function calFreeSlots(env, recipient, start, end) {
   const params = new URLSearchParams({ eventTypeId: String(calEventId(env, recipient)), start, end, timeZone: TZ });
@@ -425,6 +427,7 @@ async function insertWithReference(env, prefix, buildStatement) {
 // resultado queda en panel_status y el cron reintenta lo pendiente. Ver docs/CLOUDFLARE.md.
 const PANEL_URL = 'https://panel-milla.internal/api/intake';
 const PANEL_SUPRIMIR_URL = 'https://panel-milla.internal/api/intake/suprimir';
+const PANEL_ESTADO_URL = 'https://panel-milla.internal/api/intake/estado';
 const PANEL_TIMEOUT_MS = 8000;
 const PANEL_BATCH = 20;
 const PANEL_TABLES = { buzon: 'contact_messages', cita: 'advisory_requests' };
@@ -483,8 +486,8 @@ async function estadoDeRespuesta(res) {
 // Si mientras se enviaba el folio se suprimió en la bandeja, la supresión no supo que el folio llegaba al Panel: se
 // anota el resultado y, si llegó o pudo llegar, en una cancelación ARCO se suprime también allá en este momento (si el
 // Panel no responde, queda pendiente para el cron). Una supresión por plazo no se propaga al Panel: lo que acaba de
-// llegar allá se queda y se deja como pendiente manual para revisarlo. Si la cita se canceló, quien lo hizo no vio el
-// aviso de cancelarla en el Panel: queda en la bitácora del folio.
+// llegar allá se queda y se deja como pendiente manual para revisarlo. Si el estado del folio cambió antes de llegar al
+// Panel (por ejemplo, la cita ya se confirmó o se canceló), se le avisa en ese momento.
 async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualizado) {
   const row = await env.DB.prepare(`SELECT suppressed_at, supresion_tipo, status FROM ${table} WHERE reference = ?1`).bind(referencia).first();
   if (!row) return;
@@ -518,10 +521,87 @@ async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualiz
       `Entrega simultánea a la supresión en la bandeja. ${resultadoSupresionPanel(r, referencia)}`);
     return;
   }
-  if (tipo === 'cita' && citaCerrada(row.status)) {
-    const aviso = avisoPanel(estado, referencia);
-    if (aviso) await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia, `Entrega simultánea al cambio en la bandeja. Falta: ${aviso}`);
+  if (row.status !== ESTADO_INICIAL[tipo] && panelAlcanzado(estado)) {
+    await env.DB.prepare(`UPDATE ${table} SET panel_estado = 'pendiente', panel_estado_at = ?1 WHERE reference = ?2 AND suppressed_at IS NULL`)
+      .bind(new Date().toISOString(), referencia).run();
+    await avisarEstadoAlPanel(env, referencia, tipo);
   }
+}
+
+// ---------- Estado del folio en el Panel de MILLA ----------
+// Contrato: POST /api/intake/estado por el mismo binding, firmado igual que la entrega, con {folio, tipo, estado,
+// actualizado}. El Panel lo escribe en la reunión de Agenda (cita) o en la tarea (buzón) que creó el folio y no toca lo
+// demás. 200 {"status":"actualizado"|"sin_cambios"} es hecho y {"status":"sin_registros"} dice que allá ya no hay un
+// registro vigente; 400 y 413 no se reintentan; cualquier otra cosa es error y el cron la repite. La llamada se puede
+// repetir y desordenar: el Panel ignora un aviso más viejo que el último que aplicó.
+const ESTADO_INICIAL = { buzon: 'nuevo', cita: 'pending' };
+const ESTADO_PENDIENTE = "suppressed_at IS NULL AND (panel_estado = 'pendiente' OR substr(panel_estado, 1, 6) = 'error:')";
+async function estadoDeAviso(res) {
+  if (res.status !== 200) {
+    try { await res.body?.cancel(); } catch { /* sin cuerpo que descartar */ }
+    return res.status === 400 || res.status === 413 ? `rechazado:${res.status}` : `error:${res.status}`;
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* cuerpo que no es JSON */ }
+  if (data?.status === 'actualizado' || data?.status === 'sin_cambios') return 'hecho';
+  return data?.status === 'sin_registros' ? 'sin_registros' : 'error:respuesta';
+}
+
+// Avisa al Panel el estado actual del folio y anota el resultado en panel_estado. Devuelve ese resultado u 'omitido' si
+// no hay nada que avisar; nunca lanza. El resultado sólo se escribe si nadie cambió el estado después de leerlo
+// (panel_estado_at sigue igual): ese otro cambio lleva su propio aviso. Los registros no llevan el folio.
+export async function avisarEstadoAlPanel(env, referencia, tipo) {
+  const table = PANEL_TABLES[tipo];
+  if (!table) return 'error:tipo';
+  try {
+    const row = await env.DB.prepare(`SELECT status, updated_at, created_at, panel_estado_at FROM ${table} WHERE reference = ?1 AND ${ESTADO_PENDIENTE}`)
+      .bind(referencia).first();
+    if (!row) return 'omitido';
+    let resultado = 'error:sin_configurar';
+    if (panelConfigured(env)) {
+      const cuerpo = JSON.stringify({ folio: referencia, tipo, estado: row.status, actualizado: row.updated_at || row.created_at });
+      const fecha = String(Math.floor(Date.now() / 1000));
+      const firma = await hmacSha256Hex(env.MILLA_INTAKE_SECRET, `${fecha}.${cuerpo}`);
+      try {
+        resultado = await estadoDeAviso(await env.PANEL.fetch(PANEL_ESTADO_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-fecha': fecha, 'x-firma': firma },
+          body: cuerpo,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(PANEL_TIMEOUT_MS),
+        }));
+      } catch (err) {
+        resultado = err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red';
+      }
+    }
+    await env.DB.prepare(`UPDATE ${table} SET panel_estado = ?1, panel_estado_at = ?2 WHERE reference = ?3 AND panel_estado_at = ?4 AND ${ESTADO_PENDIENTE}`)
+      .bind(resultado, new Date().toISOString(), referencia, row.panel_estado_at).run();
+    if (resultado !== 'hecho' && resultado !== 'sin_registros') console.error('panel_estado', tipo, resultado);
+    return resultado;
+  } catch (err) {
+    console.error('panel_estado', tipo, 'error:interno', err?.name || '');
+    return 'error:interno';
+  }
+}
+
+// Cron: hasta 20 avisos de estado que faltan o fallaron, el más antiguo primero; se detiene si el Panel no está disponible.
+export async function reintentarEstadoPanel(env, limite = PANEL_BATCH) {
+  const resumen = { intentos: 0, hechos: 0 };
+  if (!panelConfigured(env)) return resumen;
+  const { results } = await env.DB.prepare(
+    `SELECT reference, tipo FROM (
+       SELECT reference, 'buzon' AS tipo, panel_estado_at FROM contact_messages WHERE ${ESTADO_PENDIENTE}
+       UNION ALL
+       SELECT reference, 'cita' AS tipo, panel_estado_at FROM advisory_requests WHERE ${ESTADO_PENDIENTE})
+     ORDER BY panel_estado_at LIMIT ?1`,
+  ).bind(limite).all();
+  for (const r of results || []) {
+    const resultado = await avisarEstadoAlPanel(env, r.reference, r.tipo);
+    resumen.intentos++;
+    if (resultado === 'hecho' || resultado === 'sin_registros') resumen.hechos++;
+    else if (panelCorta(resultado)) break;
+  }
+  return resumen;
 }
 
 // ---------- Supresión en el Panel de MILLA ----------
@@ -722,10 +802,6 @@ export async function reintentarPanel(env, limite = PANEL_BATCH) {
   return resumen;
 }
 
-// Versión del Aviso de Privacidad publicada en /aviso-de-privacidad. Se guarda con cada folio (privacy_version) para
-// acreditar qué texto aceptó la persona. Si cambia el Aviso, cambiar aquí la versión en el mismo commit.
-export const AVISO_VERSION = '4.4';
-
 // ---------- Validación ----------
 // Canal por el que llegó la persona: sólo categorías fijas, nunca texto libre (ver Aviso de Privacidad, sección 02).
 const SOURCES = new Set(['Directo', 'Google', 'Instagram', 'LinkedIn', 'WhatsApp', 'TikTok', 'Referencia web', 'Otro']);
@@ -885,7 +961,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const cal = !calConfigured(env, recipient) ? { status: 'not_configured', uid: null }
     : calendarUnavailable ? { status: 'sin_consulta', uid: null }
       : await calCreateBooking(env, recipient, row);
-  const when = `${requestedDate} · ${requestedTime} h (Ciudad de México)`;
+  const when = `${fechaLarga(requestedDate)}, ${requestedTime} h (hora de Ciudad de México)`;
   const firmText = [
     `Folio: ${reference}`, `Atención: ${RECIPIENTS[recipient]}`, `Tema: ${topic}`, `Horario solicitado: ${when}`,
     `Nombre: ${common.name}`, `Correo: ${common.email}`, common.phone ? `Teléfono: ${common.phone}` : null,
@@ -897,7 +973,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   ].filter((x) => x !== null).join('\n');
   const ackText = [
     saludo(common.name), '',
-    `Registramos tu solicitud de asesoría virtual con el folio ${reference}.`,
+    `Registramos tu solicitud de consulta por videollamada con el folio ${reference}.`,
     `Horario propuesto: ${when}.`,
     'El horario queda reservado provisionalmente. Te confirmaremos la cita y el enlace de videollamada por este correo o por WhatsApp, si nos diste tu número.', '',
     'Si necesitas cambiarla, responde a este correo citando tu folio.',
@@ -905,8 +981,8 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     'MILLA ABOGADOS',
   ].join('\n');
   const [firm, ack] = await Promise.all([
-    sendEmail(env, { to: firmRecipients(env), subject: `Asesoría virtual · ${RECIPIENTS[recipient]} · ${requestedDate} ${requestedTime} · ${reference}`, text: firmText, replyTo: common.email }),
-    enviarAcuse(env, 'advisory_requests', reference, common.email, `Solicitud de asesoría registrada · ${reference}`, ackText),
+    sendEmail(env, { to: firmRecipients(env), subject: `Consulta por videollamada · ${RECIPIENTS[recipient]} · ${requestedDate} ${requestedTime} · ${reference}`, text: firmText, replyTo: common.email }),
+    enviarAcuse(env, 'advisory_requests', reference, common.email, `Solicitud de consulta registrada · ${reference}`, ackText),
   ]);
   await env.DB.prepare('UPDATE advisory_requests SET cal_status = ?1, cal_booking_uid = ?2, email_status = ?3 WHERE reference = ?4')
     .bind(cal.status, cal.uid, `firma:${firm};acuse:${ack}`, reference).run();
@@ -917,7 +993,7 @@ async function handleApi(request, env, url, ctx) {
   const { pathname } = url;
   // HEAD se atiende como GET (el cuerpo se quita al responder); en admin cada ruta decide.
   const method = request.method === 'HEAD' ? 'GET' : request.method;
-  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking, suprimirEnPanel });
+  if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking, suprimirEnPanel, avisarEstadoAlPanel });
   if (pathname === '/api/config' && method === 'GET') {
     return json(200, { turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || '') : '' }, { 'cache-control': 'public, max-age=300' });
   }
@@ -979,6 +1055,24 @@ export function withSecurityHeaders(response, url, env) {
   return res;
 }
 
+// Las páginas anuncian el dominio final en sus etiquetas (canonical, og:url, og:image). Mientras se ven en otra dirección
+// (workers.dev, antes de conectar el dominio), esas etiquetas apuntarían a un sitio que no abre y el enlace compartido por
+// WhatsApp saldría sin imagen: aquí se cambian por la dirección desde la que se sirve la página. En el dominio final no
+// se toca nada. HTMLRewriter sólo existe en el motor de Workers: lo comprueba tools/arranque.mjs, no las pruebas en Node.
+export function direccionesPropias(response, url, env) {
+  if (!env.SITE_HOST || url.hostname === env.SITE_HOST || !response.body || typeof HTMLRewriter === 'undefined'
+      || !(response.headers.get('content-type') || '').includes('text/html')) return response;
+  const final = `https://${env.SITE_HOST}`;
+  const cambia = (atributo) => ({
+    element(el) {
+      const v = el.getAttribute(atributo);
+      if (v === final || v?.startsWith(`${final}/`)) el.setAttribute(atributo, url.origin + v.slice(final.length));
+    },
+  });
+  return new HTMLRewriter().on('link[rel="canonical"]', cambia('href')).on('meta[property="og:url"]', cambia('content'))
+    .on('meta[property="og:image"]', cambia('content')).on('meta[name="twitter:image"]', cambia('content')).transform(response);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1003,7 +1097,7 @@ export default {
         }
       }
     } else {
-      response = await env.ASSETS.fetch(request);
+      response = direccionesPropias(await env.ASSETS.fetch(request), url, env);
       // /index.html, /servicios/fiscal.html o /servicios/fiscal/ llevan a la URL limpia: redirección permanente (301)
       // en lugar del 307 de los assets, para que los buscadores consoliden una sola dirección.
       const location = response.headers.get('location');
@@ -1017,11 +1111,13 @@ export default {
   },
   // Cada hora (ver triggers.crons en wrangler.jsonc): limpieza de datos técnicos y supresión por plazo de conservación
   // (que no se propaga al Panel), después las supresiones ARCO que el Panel todavía no confirma y, en paralelo, el
-  // reintento de lo que no llegó al Panel.
+  // reintento de lo que no llegó al Panel y de los cambios de estado que todavía no muestra.
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(cleanup(env).catch((err) => console.error('limpieza_fallida', err?.message || err))
       .then(() => reintentarSupresionPanel(env))
       .catch((err) => console.error('panel_supresion_reintento', err?.name || 'error')));
-    ctx.waitUntil(reintentarPanel(env).catch((err) => console.error('panel_reintento', err?.name || 'error')));
+    ctx.waitUntil(reintentarPanel(env).catch((err) => console.error('panel_reintento', err?.name || 'error'))
+      .then(() => reintentarEstadoPanel(env))
+      .catch((err) => console.error('panel_estado_reintento', err?.name || 'error')));
   },
 };

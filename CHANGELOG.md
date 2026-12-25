@@ -2,6 +2,35 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · segunda verificación: el Worker vuelve a arrancar, la verificación espera la aceptación y el estado viaja al Panel
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Analiza, razona, audita de fondo realmente y revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta» y «continúa».
+- Corrige, como entrada nueva, lo que las dos entradas de abajo dicen y no era cierto:
+  - La versión de b8ee94e y 5fd78e4 **no arrancaba**: el módulo principal exportaba dos textos y el motor de Workers sólo admite funciones u objetos. Las 115 pruebas en Node y `wrangler deploy --dry-run` no lo detectaban. No se publicó, así que en línea no falló nada.
+  - El Aviso 4.4 no trae el domicilio: dice que se publicará cuando quede habilitado. Es dato de Emi.
+  - La onda no salía en el botón del encabezado, y el menú seguía marcando «Servicios» o «Equipo» sobre «Método».
+  - La verificación de Cloudflare cargaba al acercarse al formulario, antes de aceptar la transferencia que el Aviso describe.
+- Cambios:
+  - Arranque: `src/constantes.js` guarda la versión del Aviso y la de Cal.com; `tools/arranque.mjs` levanta el Worker en el motor real y forma parte de `npm run check`; una prueba revisa que el módulo principal sólo exporte funciones u objetos.
+  - Verificación: el programa de Turnstile se pide sólo al marcar la casilla del Aviso y se retira al desmarcarla; si la persona envía de inmediato, espera el resultado. Mensajes claros por tipo de error también en la bandeja.
+  - Panel: el estado que se cambia en la bandeja llega solo al Panel (`POST /api/intake/estado`, migración 0007), con reintento cada hora y el resultado a la vista. Sustituye el aviso «Cancela también en el Panel».
+  - Agenda: llegar desde otra página deja el calendario a la vista; si falta el día o la hora, lleva a lo que falta y lo dice; el mes es una sola parada del tabulador, con flechas, Inicio y Fin.
+  - Etiquetas para compartir: mientras el sitio se vea en otra dirección, `canonical`, `og:url` y las imágenes llevan esa dirección y no la de un dominio que no abre.
+  - Correos: la fecha de la cita va completa («lunes, 28 de diciembre de 2026, 11:00 h») y dicen «consulta por videollamada».
+  - Aviso 4.4 y Términos 1.3 (sin publicar, misma versión): datos sensibles sólo con consentimiento escrito y firmado; se quita «no tiene oficinas»; el proveedor de los respaldos va por su nombre; palabras más llanas. Descripciones de Corporativo y Amparo, y la 404 sin etiquetas ajenas.
+  - Detalles: foco visible en los campos, «(opcional)» donde toca, migas de dos niveles, menú sin `aria-modal`, licencia de las tipografías (`public/fonts/OFL.txt`) y archivos con versión 20261225a.
+  - Documentación: lo que seguía atrasado en `CLAUDE_GUIDE.md`, `README.md`, `BACKEND_SPEC.md` y `docs/`; nota en español en cinco documentos históricos en inglés; `docs/PENDIENTES.md` con lo que falta de Emi.
+- Archivos: `src/`, `public/` (páginas, `assets/`, `fonts/OFL.txt`), `migrations/0007_estado_en_panel.sql`, `tools/arranque.mjs`, `tests/worker.test.mjs`, `package.json`, `CLAUDE_GUIDE.md`, `README.md`, `BACKEND_SPEC.md`, `docs/`, `conversations/` y `redesign-version/` (nota inicial), este registro.
+- Verificación:
+  - `npm test` (Node 24.22.3) → aprobado (119/119). `npm run check` → aprobado; `tools/arranque.mjs` falla con el defecto anterior y pasa con la corrección. `ia/test_guard.py` y `ia/verificar.py reglas --check` → aprobados.
+  - Navegador (Chromium con Playwright, API y Turnstile simulados; escritorio, portátil, iPhone 13 y iPhone SE, con y sin movimiento reducido) → aprobado: ninguna petición a Cloudflare antes de aceptar, llegada a la agenda, aviso de día y hora, teclado, menú y onda; axe (WCAG 2.2 AA) sin faltas en las diez páginas.
+  - Producción, sólo lectura → 0 mensajes y 0 citas; los dos registros de prueba del 30/11/2026 (`FOLIO-20261130-QL3Q` y `CITA-20261130-GL2U`) ya no existen.
+  - No ejecutado: Safari real, Turnstile real, publicación.
+- Pendiente:
+  - (Emi) Recargar el Box y lo demás de `docs/PENDIENTES.md`.
+  - (Claude) Publicar primero `panel-milla` y después este sitio, y comprobar los dos en producción.
+
 ## 2026-12-25 · migración 0006 en producción; la publicación del código espera al Box
 
 - Agente: Claude Code (sesión en la nube)

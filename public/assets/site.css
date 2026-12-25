@@ -15,7 +15,7 @@
 :focus-visible{outline:2px solid var(--gold-dark);outline-offset:3px}
 .legal-inbox :focus-visible,.booking-details :focus-visible,.site-footer :focus-visible{outline-color:var(--gold)}
 html{scrollbar-color:var(--gold-dark) var(--ivory)}
-.button,.inbox-submit,.booking-submit,.mobile-action-bar a{position:relative;overflow:hidden}
+.button,.header-advisory,.inbox-submit,.booking-submit,.mobile-action-bar a{position:relative;overflow:hidden}
 /* Onda al hacer clic (adorno original del sitio; app.js la crea en cada clic) */
 .ripple{position:absolute;border-radius:50%;background:#e7c66f66;transform:scale(0);animation:milla-ripple .6s linear;pointer-events:none}
 @keyframes milla-ripple{to{transform:scale(2.6);opacity:0}}
@@ -179,3 +179,12 @@ html.js-reveal .scroll-reveal.is-visible{opacity:1;transform:none}
   .advisory-booking{background:var(--warm-white)}
   .booking-calendar{position:sticky;top:calc(var(--header-h) + 16px);align-self:start}
 }
+/* ===== Segunda revisión (25-dic-2026) ===== */
+/* Campo con foco: además de la línea, una sombra dorada de 2 px por dentro (se distingue sin depender sólo del color) */
+.legal-inbox .field-group :is(input:not([type=checkbox]),select,textarea):focus,.booking-details .field-group :is(input:not([type=checkbox]),select,textarea):focus{box-shadow:inset 0 -2px 0 var(--gold)}
+/* La verificación ocupa lugar sólo desde que se marca la casilla del Aviso */
+.turnstile-field:not(.is-active) [data-turnstile]{display:none}
+/* Aviso junto al calendario cuando falta elegir el día o la hora */
+.calendar-hint{margin:0 0 14px;font-size:13px;line-height:1.5;color:#8a2b1d}
+.calendar-hint:empty{display:none}
+@media (forced-colors:active){.legal-inbox .field-group :is(input,select,textarea):focus,.booking-details .field-group :is(input,select,textarea):focus{outline:2px solid highlight}}

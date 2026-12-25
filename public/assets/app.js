@@ -54,7 +54,11 @@
       header?.classList.toggle('menu-active', open);
       document.documentElement.classList.toggle('menu-open', open);
       document.body.classList.toggle('menu-open', open);
-      if (open) panel.querySelector('a')?.focus();
+      if (!open) return;
+      const first = panel.querySelector('a');
+      first?.focus();
+      // Con movimiento reducido el panel tarda un cuadro en ser visible y el primer intento no toma el foco.
+      if (first && document.activeElement !== first) requestAnimationFrame(() => requestAnimationFrame(() => { if (panel.classList.contains('open')) first.focus(); }));
     };
     button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
     panel.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false)));
@@ -80,7 +84,8 @@
         for (const a of links) a.classList.toggle('active', a === current);
       }
     }, { rootMargin: '-40% 0px -55% 0px' });
-    document.querySelectorAll('main > section[id]').forEach((sec) => io.observe(sec));
+    // También las que no están en el menú (Método): al pasar por ellas no queda marcada la anterior.
+    document.querySelectorAll('main > section').forEach((sec) => io.observe(sec));
   }
 
   // ---------- Detalles decorativos (solo con puntero fino y sin movimiento reducido) ----------
@@ -183,7 +188,7 @@
   function initRipple() {
     if (reducedMotion) return;
     document.addEventListener('click', (e) => {
-      const target = e.target.closest?.('.button, .inbox-submit, .booking-submit, .mobile-action-bar a');
+      const target = e.target.closest?.('.button, .header-advisory, .inbox-submit, .booking-submit, .mobile-action-bar a');
       if (!target || target.disabled) return;
       const r = target.getBoundingClientRect();
       const size = Math.max(r.width, r.height);
@@ -270,8 +275,24 @@
     let status = form.querySelector('.turnstile-status');
     let token = '';
     let widgetId;
-    const ctl = { state: 'cargando', token: () => token, reset: () => {} };
-    const mark = (v) => { form.dataset.verificacion = v; };
+    const accept = form.elements.namedItem('privacy');
+    let mounted = false;
+    const waiters = new Set();
+    const mark = (v) => { form.dataset.verificacion = v; if (v !== 'pendiente') { waiters.forEach((go) => go()); waiters.clear(); } };
+    const ctl = {
+      state: 'cargando',
+      token: () => token,
+      // Tras un envío: si la casilla del Aviso sigue marcada se prepara otra verificación; si no, se retira.
+      reset: () => {
+        if (!mounted) return;
+        if (!accept.checked) { unmount(); return; }
+        token = ''; mark('pendiente');
+        if (window.turnstile && widgetId !== undefined) window.turnstile.reset(widgetId);
+      },
+      // Quien marca la casilla y envía de inmediato no recibe un error: se espera el resultado hasta 10 s.
+      settle: () => (ctl.state !== 'activo' || token || form.dataset.verificacion !== 'pendiente' ? Promise.resolve()
+        : new Promise((go) => { waiters.add(go); setTimeout(go, 10000); })),
+    };
     // Sin mensaje, la línea de estado se vacía pero conserva su lugar: así el formulario no cambia de altura.
     const setStatus = (text, retry) => {
       if (!text) { status?.replaceChildren(); return; }
@@ -282,23 +303,30 @@
       status.replaceChildren(text);
       if (retry) status.append(' ', el('button', { type: 'button', class: 'turnstile-retry', text: 'Reintentar verificación', onclick: () => (ctl.sitekey ? mount() : init()) }));
     };
-    // Turnstile pesa unos 30 KB: el script se descarga cuando el formulario está a 600 px o al primer foco.
-    // La configuración sí se pide al inicio, para que el formulario no cambie de altura mientras alguien navega por anclas.
-    let near;
-    const whenNear = (fn) => {
-      let done = false;
-      const go = () => { if (done) return; done = true; near?.disconnect(); form.removeEventListener('focusin', go); fn(); };
-      form.addEventListener('focusin', go);
-      if ('IntersectionObserver' in window) {
-        near = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) go(); }, { rootMargin: '600px 0px' });
-        near.observe(form);
-      } else go();
+    // La verificación envía datos técnicos a Cloudflare. El Aviso (sección 04) dice que esa transferencia se acepta al
+    // marcar su casilla: antes de eso no se descarga el script ni se hace ninguna petición a Cloudflare Turnstile.
+    // La configuración sí se pide al inicio (es del propio sitio).
+    const sync = () => {
+      if (ctl.state !== 'activo') return;
+      if (accept.checked && !mounted) mount();
+      else if (!accept.checked && mounted) unmount();
+    };
+    accept.addEventListener('change', sync);
+    const unmount = () => {
+      mounted = false; token = '';
+      if (window.turnstile && widgetId !== undefined) window.turnstile.remove(widgetId);
+      widgetId = undefined;
+      field?.classList.remove('is-active');
+      setStatus(''); mark('sin aceptar');
     };
     const mount = async () => {
+      mounted = true;
+      field?.classList.add('is-active');
       mark('pendiente');
       setStatus('Preparando verificación de seguridad…');
       try {
         const ts = await loadTurnstile();
+        if (!mounted) return;
         if (widgetId !== undefined) { ts.remove(widgetId); widgetId = undefined; }
         widgetId = ts.render(slot, {
           sitekey: ctl.sitekey,
@@ -312,18 +340,18 @@
           retry: 'auto',
           'response-field': false,
           callback: (t) => { token = t; mark('lista'); setStatus(''); },
-          'expired-callback': () => { token = ''; mark('vencida'); setStatus('Renovando la verificación de seguridad…'); },
+          'expired-callback': () => { token = ''; mark('pendiente'); setStatus('Renovando la verificación de seguridad…'); },
           'timeout-callback': () => { token = ''; mark('vencida'); setStatus(`La verificación tardó demasiado. Vuelve a marcarla; ${keep} conserva tus datos.`); },
           'error-callback': (code) => { token = ''; mark('error'); setStatus(turnstileMessage(code, keep)); },
           'unsupported-callback': () => { mark('error'); setStatus('Tu navegador no permite completar la verificación. Escríbenos por WhatsApp o al correo de la firma.'); },
           // Cuando Cloudflare pide marcar la casilla, se dice con palabras; al salir de ese paso, se espera el resultado.
-          'before-interactive-callback': () => { setStatus('Marca la casilla de verificación para continuar.'); },
+          'before-interactive-callback': () => { mark('interactiva'); setStatus('Marca la casilla de verificación para continuar.'); },
           'after-interactive-callback': () => { setStatus('Comprobando la verificación…'); },
         });
         // El widget ya muestra su propio estado mientras verifica: la línea de abajo sólo habla si hace falta algo.
         if (!token) setStatus('');
-        ctl.reset = () => { token = ''; mark('pendiente'); if (window.turnstile && widgetId !== undefined) window.turnstile.reset(widgetId); };
       } catch {
+        if (!mounted) return;
         mark('error');
         setStatus(`No se pudo cargar la verificación. Revisa tu conexión; ${keep} conserva tus datos.`, true);
       }
@@ -338,8 +366,9 @@
         if (!config.turnstileSiteKey || !slot) { ctl.state = 'apagado'; field?.remove(); status?.remove(); status = null; return; }
         ctl.state = 'activo';
         ctl.sitekey = config.turnstileSiteKey;
-        field?.classList.add('is-active');
-        whenNear(mount);
+        setStatus('');
+        mark('sin aceptar');
+        sync();
       }).catch(() => {
         ctl.state = 'error';
         mark('error');
@@ -502,20 +531,22 @@
     // El botón llega deshabilitado en el HTML: sin JavaScript el navegador no envía el formulario a ciegas.
     submit.disabled = false;
     // El envío se registra antes de preparar Turnstile: si algo falla al prepararlo, nunca queda el envío nativo.
-    let ts = { state: 'error', token: () => '', reset: () => {} };
+    let ts = { state: 'error', token: () => '', reset: () => {}, settle: async () => {} };
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       saveDraft(KEY, form);
       const invalid = checkForm(form);
       if (invalid) { showStatus(status, 'error', invalid); return; }
+      submit.disabled = true;
+      submit.firstChild.textContent = 'Verificando…';
+      status.replaceChildren();
+      await ts.settle();
       const blocked = turnstileBlock(ts);
-      if (blocked) { showStatus(status, 'error', blocked); return; }
+      if (blocked) { showStatus(status, 'error', blocked); submit.disabled = false; submit.firstChild.textContent = submitLabel; return; }
       const fd = new FormData(form);
       const isConsultation = fd.get('category') === 'Consulta inicial';
-      submit.disabled = true;
       submit.firstChild.textContent = 'Registrando mensaje…';
-      status.replaceChildren();
       try {
         const data = await postJson('/api/contact', {
           category: fd.get('category'),
@@ -580,6 +611,8 @@
     ]);
     const context = el('textarea', { id: 'booking-context', name: 'context', rows: 5, minlength: 20, maxlength: 5000, required: true, 'aria-describedby': 'booking-context-hint' });
     const status = el('div', { class: 'form-status', 'aria-live': 'polite' });
+    // Aviso junto al calendario cuando se intenta enviar sin día u hora: en el teléfono, el botón queda muy lejos de él.
+    const pickHint = el('p', { class: 'calendar-hint', role: 'alert' });
     const submit = el('button', { class: 'booking-submit', type: 'submit' }, ['Solicitar videollamada', el('span', { 'aria-hidden': 'true', text: '↗' })]);
     const contextHint = el('p', { class: 'field-guidance', id: 'booking-context-hint', text: 'Mínimo 20 caracteres.' });
     const syncContextCount = counter(context, contextHint);
@@ -589,32 +622,33 @@
     const form = el('form', { class: 'advisory-booking', id: 'agenda', method: 'post', novalidate: true }, [
       el('div', { class: 'booking-calendar' }, [
         el('div', { class: 'calendar-toolbar' }, [prev, monthLabel, next]),
+        pickHint,
         grid,
         el('div', { class: 'booking-times', role: 'group', 'aria-label': 'Horarios propuestos' }, [timesLabel, timesRow]),
       ]),
       el('div', { class: 'booking-details' }, [
         field(el('label', { for: 'booking-recipient', text: 'Atención solicitada' }), recipient),
-        field(el('label', { for: 'booking-parties', text: 'Personas o empresas relacionadas' }),
+        field(el('label', { for: 'booking-parties', text: 'Personas o empresas relacionadas (opcional)' }),
           el('textarea', { id: 'booking-parties', name: 'relatedParties', rows: 2, maxlength: 1500, placeholder: 'Contrapartes, empresas o personas vinculadas; separa cada nombre con una coma.' }),
           [el('p', { class: 'field-guidance', text: 'Lo usamos para revisar posibles conflictos de interés y entender tu solicitud.' }),
             el('label', { class: 'privacy-check' }, [el('input', { name: 'thirdPartyDataDeclared', type: 'checkbox', required: true }),
-              el('span', { text: 'Si incluyo datos de terceras personas, declaro que cuento con una base legítima para comunicarlos y que comparto sólo lo necesario.' })])]),
+              el('span', { text: 'Si menciono a otras personas, tengo derecho a compartir sus datos y sólo doy los necesarios para esta solicitud.' })])]),
         field(topicLabel, topic),
         el('div', { class: 'booking-inline-fields' }, [
           field(el('label', { for: 'booking-name', text: 'Nombre completo' }), el('input', { id: 'booking-name', name: 'name', type: 'text', autocomplete: 'name', minlength: 2, maxlength: 120, required: true })),
           field(el('label', { for: 'booking-email', text: 'Correo' }), el('input', { id: 'booking-email', name: 'email', type: 'email', autocomplete: 'email', maxlength: 180, required: true })),
         ]),
-        field(el('label', { for: 'booking-phone', text: 'Teléfono / WhatsApp' }), el('input', { id: 'booking-phone', name: 'phone', type: 'tel', autocomplete: 'tel', maxlength: 40 })),
+        field(el('label', { for: 'booking-phone', text: 'Teléfono / WhatsApp (opcional)' }), el('input', { id: 'booking-phone', name: 'phone', type: 'tel', autocomplete: 'tel', maxlength: 40 })),
         el('div', { class: 'field-group honeypot-field', hidden: true, 'aria-hidden': 'true' }, [el('label', { for: 'booking-sitio', text: 'Deja este campo vacío' }), el('input', { id: 'booking-sitio', name: 'sitio', type: 'text', tabindex: -1, autocomplete: 'off' })]),
         field(el('label', { for: 'booking-context', text: 'Contexto' }), context, [contextHint]),
         // Aviso simplificado antes de la casilla (art. 16, fracción II): fracciones I a IV del art. 15 y dónde está el integral.
         el('p', { class: 'field-guidance privacy-short' }, [el('strong', { text: 'Aviso de privacidad simplificado.' }),
-          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tus datos de contacto y lo que nos cuentes para coordinar y confirmar tu cita. También guardamos cómo llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles. Cloudflare hace la verificación de seguridad y usa por su cuenta datos técnicos de tu conexión para detectar programas automatizados; al solicitar la cita aceptas esa transferencia, y si no estás de acuerdo puedes escribirnos por WhatsApp, teléfono o correo. No usamos tus datos para publicidad. Para limitar su uso o ejercer tus derechos escribe a ',
+          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tus datos de contacto y lo que nos cuentes para coordinar y confirmar tu cita. También guardamos cómo llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles. Cloudflare hace la verificación de seguridad y usa por su cuenta datos técnicos de tu conexión para detectar programas automatizados; al marcar la casilla aceptas esa transferencia y sólo entonces empieza la verificación. Si no estás de acuerdo, puedes escribirnos por WhatsApp, teléfono o correo. No usamos tus datos para publicidad. Para limitar su uso o ejercer tus derechos escribe a ',
           el('a', { href: 'mailto:socios@millabogados.com', text: 'socios@millabogados.com' }), '. Consulta el ',
           el('a', { href: '/aviso-de-privacidad', text: 'aviso integral' }), '.']),
         el('label', { class: 'privacy-check' }, [el('input', { name: 'privacy', type: 'checkbox', required: true }),
           el('span', {}, ['He leído el ', el('a', { href: '/aviso-de-privacidad', text: 'Aviso de Privacidad' }), ' y autorizo el uso de estos datos, incluidos los patrimoniales o financieros que yo incluya en el contexto, para coordinar y responder esta solicitud.'])]),
-        el('div', { class: 'turnstile-field' }, [el('div', { 'data-turnstile': true }), el('p', { text: 'Verificación segura para proteger este canal contra envíos automatizados.' })]),
+        el('div', { class: 'turnstile-field' }, [el('div', { 'data-turnstile': true }), el('p', { text: 'La verificación de seguridad empieza al marcar la casilla del Aviso de Privacidad.' })]),
         submit,
         status,
         el('p', { class: 'booking-note', text: 'Tu solicitud se registra con un folio y el horario queda apartado de forma provisional. Te confirmamos la cita y el enlace por correo o WhatsApp. Pedir la cita no crea por sí mismo una relación abogado-cliente.' }),
@@ -642,7 +676,7 @@
         ? (active.dataset.key || (active === prev ? 'prev' : active === next ? 'next' : '')) : '';
       const label = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(state.month);
       monthLabel.textContent = label;
-      grid.setAttribute('aria-label', `Calendario de ${label}`);
+      grid.setAttribute('aria-label', `Calendario de ${label}. Cambia de día con las flechas`);
       prev.disabled = sameMonth(state.month, min);
       const nextMonth = utcNoon(state.month.getUTCFullYear(), state.month.getUTCMonth() + 1, 1);
       next.disabled = nextMonth > max;
@@ -664,11 +698,15 @@
           'aria-label': closed ? `${dayName}, inhábil` : dayName,
           title: closed ? 'Día inhábil' : false,
           text: String(d),
-          onclick: () => { state.date = key; state.time = ''; status.replaceChildren(); persist(); render(); },
+          onclick: () => { state.date = key; state.time = ''; status.replaceChildren(); pickHint.replaceChildren(); persist(); render(); },
         }));
       }
       while (cells.length % 7) cells.push(el('span', { class: 'calendar-empty' }));
       grid.replaceChildren(...cells);
+      // Una sola parada de tabulador por mes; entre días se pasa con las flechas.
+      const free0 = [...grid.querySelectorAll('button:not(:disabled)')];
+      const stop = free0.find((b) => b.dataset.key === focusKey) || free0.find((b) => b.dataset.key === state.date) || free0[0];
+      free0.forEach((b) => { b.tabIndex = b === stop ? 0 : -1; });
       // La fecha elegida se muestra siempre, también al navegar a otro mes.
       const chosen = state.date ? ' · ' + new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${state.date}T12:00:00Z`)) : '';
       const timesText = 'Hora propuesta · Ciudad de México' + chosen + (state.loading === 'loading' ? ' · consultando agenda…' : '') +
@@ -678,7 +716,7 @@
       const slots = SLOTS.map((t) => el('button', {
         type: 'button', class: state.time === t ? 'selected' : '', 'aria-pressed': String(state.time === t), 'data-key': `h${t}`,
         disabled: !state.date || state.loading !== 'ready' || !free.includes(t), text: t,
-        onclick: () => { state.time = t; status.replaceChildren(); persist(); render(); },
+        onclick: () => { state.time = t; status.replaceChildren(); pickHint.replaceChildren(); persist(); render(); },
       }));
       if (state.loading === 'error') slots.push(el('button', { type: 'button', class: 'booking-retry', 'data-key': 'retry', text: 'Reintentar', onclick: () => load() }));
       timesRow.replaceChildren(...slots);
@@ -722,6 +760,22 @@
 
     const persist = () => saveDraft(KEY, form, { date: state.date, time: state.time, recipient: state.recipient, topic: topic.value });
 
+    grid.addEventListener('keydown', (e) => {
+      const days = [...grid.querySelectorAll('button:not(:disabled)')];
+      const i = days.indexOf(e.target);
+      if (i < 0) return;
+      const day = (b) => Number(b.textContent);
+      const here = day(e.target);
+      const to = { ArrowRight: () => days[i + 1], ArrowLeft: () => days[i - 1], Home: () => days[0], End: () => days[days.length - 1],
+        ArrowDown: () => days.find((b) => day(b) > here && (day(b) - here) % 7 === 0),
+        ArrowUp: () => days.filter((b) => day(b) < here && (here - day(b)) % 7 === 0).pop() }[e.key];
+      if (!to) return;
+      e.preventDefault();
+      const target = to();
+      if (!target) return;
+      days.forEach((b) => { b.tabIndex = b === target ? 0 : -1; });
+      target.focus();
+    });
     prev.addEventListener('click', () => { state.month = utcNoon(state.month.getUTCFullYear(), state.month.getUTCMonth() - 1, 1); load(); });
     next.addEventListener('click', () => { state.month = utcNoon(state.month.getUTCFullYear(), state.month.getUTCMonth() + 1, 1); load(); });
     recipient.addEventListener('change', () => { state.recipient = recipient.value; state.date = ''; state.time = ''; renderTopics(); status.replaceChildren(); persist(); load(); });
@@ -742,29 +796,50 @@
     load();
     // «Agendar consulta» trae a la agenda: el foco pasa al día elegido o al primero disponible, para escoger fecha de
     // inmediato (con ratón no se dibuja el contorno; con teclado sí).
-    const focusDay = () => (grid.querySelector('button[aria-pressed="true"]:not(:disabled)') || grid.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+    const firstDay = () => grid.querySelector('button[aria-pressed="true"]:not(:disabled)') || grid.querySelector('button:not(:disabled)');
+    const focusDay = () => firstDay()?.focus({ preventScroll: true });
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href$="#agenda"]');
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (new URL(a.href, location.href).pathname !== location.pathname) return;
       setTimeout(focusDay, 0);
     });
-    if (location.hash === '#agenda') requestAnimationFrame(() => { form.scrollIntoView({ block: 'start' }); focusDay(); });
+    // Al llegar desde otra página, las imágenes y las fuentes de arriba todavía cambian la altura: se coloca al inicio, al
+    // terminar la carga y con las fuentes listas, sin desplazamiento suave, y se deja en paz en cuanto la persona actúa.
+    if (location.hash === '#agenda') {
+      let touched = false;
+      for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; }, { once: true, passive: true });
+      const place = () => { if (touched) return; form.scrollIntoView({ block: 'start', behavior: 'instant' }); focusDay(); };
+      requestAnimationFrame(place);
+      if (document.readyState !== 'complete') addEventListener('load', () => requestAnimationFrame(place), { once: true });
+      document.fonts?.ready.then(() => requestAnimationFrame(place));
+    }
+    const askWhen = () => {
+      const text = !state.date ? 'Elige el día de tu videollamada para continuar.' : 'Elige la hora de tu videollamada para continuar.';
+      showStatus(status, 'error', `${text} Tus datos permanecen guardados.`);
+      (state.date ? timesRow : grid).before(pickHint);
+      pickHint.textContent = text;
+      const target = state.date ? timesRow.querySelector('button:not(:disabled)') || firstDay() : firstDay();
+      (state.date ? timesLabel : form).scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+      target?.focus({ preventScroll: true });
+    };
     // Igual que en el Buzón: el envío se registra antes de preparar Turnstile.
-    let ts = { state: 'error', token: () => '', reset: () => {} };
+    let ts = { state: 'error', token: () => '', reset: () => {}, settle: async () => {} };
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       persist();
       const invalid = checkForm(form);
       if (invalid) { showStatus(status, 'error', invalid); return; }
-      if (!state.date || !state.time) { showStatus(status, 'error', 'Selecciona una fecha y un horario disponibles. Tus datos permanecen guardados.'); return; }
-      const blocked = turnstileBlock(ts);
-      if (blocked) { showStatus(status, 'error', blocked); return; }
-      const fd = new FormData(form);
+      if (!state.date || !state.time) { askWhen(); return; }
       submit.disabled = true;
-      submit.firstChild.textContent = 'Registrando solicitud…';
+      submit.firstChild.textContent = 'Verificando…';
       status.replaceChildren();
+      await ts.settle();
+      const blocked = turnstileBlock(ts);
+      if (blocked) { showStatus(status, 'error', blocked); submit.disabled = false; submit.firstChild.textContent = 'Solicitar videollamada'; return; }
+      const fd = new FormData(form);
+      submit.firstChild.textContent = 'Registrando solicitud…';
       try {
         const data = await postJson('/api/advisory', {
           name: fd.get('name'), email: fd.get('email'), phone: fd.get('phone'),

@@ -141,16 +141,13 @@ const PANEL_ALCANZADO_SQL = `(panel_status = 'entregado' OR ${PANEL_QUIZAS_SQL})
 // agotado, red, 5xx): si lo borrara, una cancelación ARCO daría el folio por no llegado y no pediría la supresión allá.
 export const panelStatusTrasIntento = (n) => `CASE WHEN ?${n} IN (${NO_LLEGO_SQL}) AND ${PANEL_QUIZAS_SQL} THEN panel_status ELSE ?${n} END`;
 
-// Qué hay que hacer a mano en el Panel cuando aquí se cancela o no se confirma una cita: el contrato no prevé
-// cancelaciones, así que sigue siendo manual. null si nada.
-export function avisoPanel(panelStatus, reference) {
-  if (panelStatus === 'entregado') {
-    return `Cancela también en el Panel de MILLA el evento de Agenda con el folio ${reference}: ya se había entregado como pendiente de confirmar.`;
-  }
-  if (panelQuizas(panelStatus)) {
-    return `El envío al Panel de MILLA del folio ${reference} no se confirmó y pudo haber llegado: búscalo ahí por el folio y, si aparece, cancela el evento de Agenda.`;
-  }
-  return null;
+// El estado de un folio que ya está en el Panel se avisa allá solo (POST /api/intake/estado, avisarEstadoAlPanel en
+// src/worker.js). Qué falta cuando el Panel no lo aplicó en ese momento; null si no falta nada.
+export function avisoEstadoPanel(resultado, reference) {
+  if (resultado === 'hecho' || resultado === 'sin_registros' || resultado === 'omitido') return null;
+  const solo = resultado !== 'error:sin_configurar' && !resultado.startsWith('rechazado:');
+  return `El Panel de MILLA todavía no muestra este cambio del folio ${reference} (${motivoSinConfirmar(resultado.replace('rechazado:', 'error:'))}). ${
+    solo ? 'El sitio vuelve a avisarle cada hora.' : 'Cámbialo también allá.'}`;
 }
 
 // Por qué el Panel todavía no confirma una supresión, en palabras (el mismo criterio que PANEL_ERR en
@@ -164,7 +161,7 @@ const SIN_CONFIRMAR = {
   'error:sin_configurar': 'la conexión con el Panel no está configurada en el sitio',
   'error:400': 'el Panel rechazó la solicitud',
   'error:401': 'el Panel rechazó la firma: revisa que el secreto compartido sea el mismo en los dos Workers',
-  'error:404': 'el Panel todavía no tiene publicada la ruta de supresión',
+  'error:404': 'el Panel todavía no tiene publicada esa función',
   'error:503': 'el Panel tiene apagada la conexión con el sitio',
 };
 function motivoSinConfirmar(estado) {
@@ -324,11 +321,16 @@ async function summary(env) {
     const r = await env.DB.prepare(
       `SELECT COALESCE(SUM(panel_status IS NULL AND ${vigente}), 0) AS pendientes,
               COALESCE(SUM(substr(panel_status, 1, 6) = 'error:' AND ${vigente}), 0) AS errores,
-              COALESCE(SUM(substr(panel_status, 1, 10) = 'rechazado:' AND ${vigente}), 0) AS rechazados
+              COALESCE(SUM(substr(panel_status, 1, 10) = 'rechazado:' AND ${vigente}), 0) AS rechazados,
+              COALESCE(SUM(panel_estado = 'pendiente' OR substr(panel_estado, 1, 6) = 'error:' OR substr(panel_estado, 1, 10) = 'rechazado:'), 0) AS estados
        FROM ${table} WHERE suppressed_at IS NULL`,
     ).first();
+    estados += r?.estados || 0;
     return { pendientes: r?.pendientes || 0, errores: r?.errores || 0, rechazados: r?.rechazados || 0 };
   };
+  // Cambios de estado hechos aquí que el Panel todavía no muestra, de los dos tipos juntos.
+  let estados = 0;
+  const entregas = { contact: await panel('contact_messages', BUZON_VIGENTE), advisory: await panel('advisory_requests', CITA_VIGENTE) };
   const ultimo = await env.DB.prepare(
     `SELECT panel_status AS estado, panel_at AS at FROM (
        SELECT panel_status, panel_at FROM contact_messages WHERE panel_at IS NOT NULL
@@ -357,8 +359,8 @@ async function summary(env) {
     manuales: manual?.n || 0,
     revision: revision?.n || 0,
     panel: {
-      contact: await panel('contact_messages', BUZON_VIGENTE),
-      advisory: await panel('advisory_requests', CITA_VIGENTE),
+      ...entregas,
+      estados,
       ultimo: ultimo ? { estado: ultimo.estado, at: ultimo.at } : null,
       supresion: { pendientes: supresion?.pendientes || 0, errores: supresion?.errores || 0 },
     },
@@ -420,7 +422,7 @@ async function detail(env, url, user) {
   return json(200, { item, notes: notes.results || [], history: history.results || [] });
 }
 
-async function setStatus(request, env, user) {
+async function setStatus(request, env, user, tools) {
   const d = await body(request);
   const type = itemType(d.type);
   const reference = refOf(d.ref);
@@ -434,10 +436,14 @@ async function setStatus(request, env, user) {
   // exige que su horario siga libre en las agendas que ocupa («ambos» ocupa las dos).
   const live = (v) => v === 'pending' || v === 'confirmed';
   const reviving = type === 'advisory' && live(status) && !live(row.status);
+  // En la misma sentencia queda marcado si hay que avisar al Panel: sólo si el folio llegó (o pudo llegar) allá. Si
+  // todavía no llega, el aviso sale al entregarlo (revisarTrasEntrega en src/worker.js).
   let result;
   try {
     result = await env.DB.prepare(
-      `UPDATE ${TABLE[type]} SET status = ?1, updated_at = ?2 WHERE reference = ?3 AND status = ?4 AND suppressed_at IS NULL
+      `UPDATE ${TABLE[type]} SET status = ?1, updated_at = ?2,
+         panel_estado = CASE WHEN ${PANEL_ALCANZADO_SQL} THEN 'pendiente' ELSE NULL END, panel_estado_at = ?2
+       WHERE reference = ?3 AND status = ?4 AND suppressed_at IS NULL
        ${reviving ? `AND NOT EXISTS (SELECT 1 FROM advisory_requests o WHERE o.requested_date = ?5 AND o.requested_time = ?6
          AND o.reference != ?3 AND o.status IN ('pending','confirmed') AND (o.recipient = ?7 OR o.recipient = 'ambos' OR ?7 = 'ambos'))` : ''}`,
     ).bind(...[status, now(), reference, row.status, ...(reviving ? [row.requested_date, row.requested_time, row.recipient] : [])]).run();
@@ -449,16 +455,12 @@ async function setStatus(request, env, user) {
     throw new AdminError(409, reviving ? 'Ese horario ya lo ocupa otra cita vigente.' : 'El folio cambió mientras tanto. Vuelve a abrirlo.');
   }
   const label = (v) => (own(STATUSES[type], v) ? STATUSES[type][v] : v);
-  // Una cita cancelada o no confirmada aquí que ya estaba (o pudo estar) en el Panel sigue allá como pendiente:
-  // el contrato no prevé actualizaciones, así que se dice qué hacer y queda en la bitácora del folio.
-  const pendientes = [];
-  const cierra = (v) => v === 'cancelled' || v === 'rejected';
-  if (type === 'advisory' && cierra(status) && !cierra(row.status)) {
-    const aviso = avisoPanel(row.panel_status, reference);
-    if (aviso) pendientes.push(aviso);
-  }
-  await audit(env, user.id, 'estado', type, reference, `${label(row.status)} → ${label(status)}${pendientes.length ? ` · Falta: ${pendientes.join(' ')}` : ''}`);
-  return json(200, { ok: true, status, pendientes });
+  // La bitácora del cambio se escribe antes de llamar al Panel: si la llamada se corta, el cambio ya quedó registrado y
+  // el cron vuelve a avisar.
+  await audit(env, user.id, 'estado', type, reference, `${label(row.status)} → ${label(status)}`);
+  const panel = await tools.avisarEstadoAlPanel(env, reference, TIPO_PANEL[type]);
+  const aviso = avisoEstadoPanel(panel, reference);
+  return json(200, { ok: true, status, panel, pendientes: aviso ? [aviso] : [] });
 }
 
 async function addNote(request, env, user) {
@@ -1024,7 +1026,7 @@ export async function handleAdmin(request, env, url, ipHash, tools) {
   if (pathname === '/api/admin/summary' && m === 'GET') return summary(env);
   if (pathname === '/api/admin/items' && m === 'GET') return list(env, url, user);
   if (pathname === '/api/admin/item' && m === 'GET') return detail(env, url, user);
-  if (pathname === '/api/admin/item/status' && m === 'POST') return setStatus(request, env, user);
+  if (pathname === '/api/admin/item/status' && m === 'POST') return setStatus(request, env, user, tools);
   if (pathname === '/api/admin/item/note' && m === 'POST') return addNote(request, env, user);
   if (pathname === '/api/admin/item/suppress' && m === 'POST') return suppress(request, env, user, tools);
   if (pathname === '/api/admin/item/panel-supresion' && m === 'POST') return repedirSupresionPanel(request, env, user, tools);

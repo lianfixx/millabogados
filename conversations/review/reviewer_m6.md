@@ -1,3 +1,6 @@
+> **Archivo histórico, en inglés.** Es del rediseño anterior a la reconstrucción del 30-nov-2026 y no describe el sitio
+> actual. Lo vigente está en `CLAUDE_GUIDE.md` y `docs/PENDIENTES.md`.
+
 # Reviewer M6 — Code & Brand Review
 
 **Mission:** Comprehensive code quality and brand fidelity review of millabogados.com redesign.

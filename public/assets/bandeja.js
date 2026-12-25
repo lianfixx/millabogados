@@ -61,6 +61,16 @@
     if (!s) return 'Pendiente de enviar';
     return `Se reintentará en la próxima hora${ultimo}`;
   };
+  // Si el último cambio de estado hecho aquí ya se ve en el Panel (panel_estado, migración 0007).
+  const panelEstText = (it) => {
+    const s = it.panel_estado; const at = it.panel_estado_at ? ` · ${dt(it.panel_estado_at)}` : '';
+    if (!s || it.suppressed_at) return '';
+    if (s === 'hecho') return `Actualizado${at}`;
+    if (s === 'sin_registros') return 'Allá ya no hay un registro vigente de este folio';
+    if (s === 'pendiente') return 'Se avisará en la próxima hora';
+    if (s.startsWith('rechazado:')) return `El Panel no aceptó el cambio (${panelErr(s)}): hazlo también allá`;
+    return `Todavía no se actualiza (${panelErr(s)}); se reintenta cada hora`;
+  };
   const panelBrief = (status) => {
     if (!status) return '';
     if (status === 'entregado') return 'registrado';
@@ -212,8 +222,8 @@
   };
   const SUPRESION = { arco: 'cancelación ARCO', plazo: 'plazo de conservación' };
   const FIELDS = {
-    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
-    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
+    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
+    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
   };
   const SESSION_ENDED = 'sesión';
   const MUST_CHANGE = 'cambio-obligatorio';
@@ -281,6 +291,17 @@
     msg.replaceChildren(login.error, ' ', el('button', { type: 'button', class: 'link', text: 'Reintentar', onclick: () => { msg.textContent = ''; msg.className = 'msg'; login.state = 'cargando'; mountLoginTurnstile(); } }));
     msg.className = 'msg err';
   };
+  // Qué pasa con la verificación, según la familia del código de Turnstile (el mismo criterio que el sitio, app.js). Va en
+  // su propia línea, bajo la verificación, para no borrar el error de un acceso anterior.
+  const TS_LISTA = 'Verificación lista.';
+  const avisoTs = (kind, text) => { const p = $('[data-ts-msg]'); if (p) { p.className = `hint ${kind}`; p.textContent = text; } };
+  const mensajeTs = (code) => {
+    const f = Math.floor(Number(code) / 1000);
+    if (f === 300 || f === 600) return 'No pudimos confirmar que eres una persona. Recarga la página o prueba con otro navegador.';
+    if (f === 110 || f === 400) return 'La verificación está mal configurada en Cloudflare: avisa a quien administra el sitio.';
+    if (f === 200) return 'La verificación no pudo cargarse. Revisa tu conexión o desactiva el bloqueador de contenido y recarga la página.';
+    return 'No se pudo completar la verificación. Recarga la página para volver a intentarlo.';
+  };
   async function mountLoginTurnstile() {
     const slot = $('[data-turnstile]');
     let config;
@@ -302,16 +323,19 @@
         // «flexible» mide como mínimo 300 px; en pantallas más angostas se usa el tamaño compacto.
         size: slot.clientWidth && slot.clientWidth < 300 ? 'compact' : 'flexible',
         'refresh-expired': 'auto', 'refresh-timeout': 'auto', retry: 'auto', 'response-field': false,
-        callback: (t) => { login.token = t; },
+        callback: (t) => { login.token = t; avisoTs('', TS_LISTA); },
         'expired-callback': () => { login.token = ''; },
-        'error-callback': () => { login.token = ''; say($('[data-login-form] .msg'), 'err', 'No se pudo completar la verificación de seguridad. Recarga la página o prueba con otro navegador.'); },
+        'timeout-callback': () => { login.token = ''; avisoTs('', 'La verificación tardó demasiado. Vuelve a marcarla.'); },
+        'before-interactive-callback': () => avisoTs('', 'Marca la casilla de verificación para poder entrar.'),
+        'unsupported-callback': () => avisoTs('err', 'Tu navegador no permite completar la verificación. Actualízalo o prueba con otro.'),
+        'error-callback': (code) => { login.token = ''; avisoTs('err', mensajeTs(code)); },
       });
     } catch {
       login.state = 'error';
       showTsError('No se pudo cargar la verificación de seguridad.');
     }
   }
-  const resetLoginTurnstile = () => { login.token = ''; if (window.turnstile && login.widget !== undefined) window.turnstile.reset(login.widget); };
+  const resetLoginTurnstile = () => { login.token = ''; avisoTs('', ''); if (window.turnstile && login.widget !== undefined) window.turnstile.reset(login.widget); };
 
   // En un equipo compartido, lo que escribió o vio la cuenta anterior no se queda en la página para la siguiente:
   // formularios de «Mi cuenta» (la contraseña inicial de una cuenta nueva va en un campo de texto), sus avisos, la
@@ -405,13 +429,15 @@
     const errs = num(c.errores) + num(a.errores);
     const rech = num(c.rechazados) + num(a.rechazados);
     const sup = num(sp.pendientes) + num(sp.errores);
-    if (!pend && !errs && !rech && !sup) { note.hidden = true; note.textContent = ''; return; }
+    const est = num(p && p.estados);
+    if (!pend && !errs && !rech && !sup && !est) { note.hidden = true; note.textContent = ''; return; }
     const parts = [];
     if (pend) parts.push(`${fmt(pend)} ${pend === 1 ? 'folio' : 'folios'} por enviar`);
     if (errs) parts.push(`${fmt(errs)} con error`);
     if (rech) parts.push(`${fmt(rech)} ${rech === 1 ? 'rechazado (regístralo a mano allá, con el folio en las notas)' : 'rechazados (regístralos a mano allá, con el folio en las notas)'}`);
     // Sin decir «se reintenta cada hora»: si la conexión no está configurada en el sitio, no se reintenta.
     if (sup) parts.push(`${fmt(sup)} ${sup === 1 ? 'supresión sin confirmar' : 'supresiones sin confirmar'}`);
+    if (est) parts.push(`${fmt(est)} ${est === 1 ? 'cambio de estado que allá todavía no se ve' : 'cambios de estado que allá todavía no se ven'}`);
     const u = p && p.ultimo;
     const last = (pend || errs || rech) && u && u.at ? ` Último intento de envío: ${dt(u.at)}${u.estado ? ` (${panelBrief(u.estado)})` : ''}.` : '';
     note.textContent = `Panel de MILLA: ${parts.join(' · ')}.${last}`;
@@ -595,7 +621,7 @@
     const trasPlazo = it.supresion_tipo === 'arco' && (data.history || []).some((h) => h.action === 'supresión por plazo');
     const supTipo = !it.suppressed_at || !SUPRESION[it.supresion_tipo] ? ''
       : trasPlazo ? ` · ${SUPRESION.plazo}; cancelación ARCO registrada después` : ` · ${SUPRESION[it.supresion_tipo]}`;
-    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: it.suppressed_at ? dt(it.suppressed_at) + supTipo : '', panel: panelText(it, type), panel_sup: panelSupText(it, data.history), email_status: correoText(it), cal_status: calText(it) };
+    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: it.suppressed_at ? dt(it.suppressed_at) + supTipo : '', panel: panelText(it, type), panel_est: panelEstText(it), panel_sup: panelSupText(it, data.history), email_status: correoText(it), cal_status: calText(it) };
     const dl = el('dl');
     for (const [k, name] of FIELDS[type]) if (values[k]) dl.append(el('dt', { text: name }), el('dd', { text: values[k] }));
     const suppressed = Boolean(it.suppressed_at);
@@ -608,7 +634,7 @@
         const r = await api('/api/admin/item/status', { method: 'POST', body: { type, ref, status: sel.value } });
         refresh();
         const todo = (r.pendientes || []).join(' ');
-        if (still()) await open(ref, { text: `Estado guardado.${todo ? ' Falta: ' + todo : ''}`, focus: 'save' });
+        if (still()) await open(ref, { text: `Estado guardado${r.panel === 'hecho' ? ', también en el Panel' : ''}.${todo ? ' ' + todo : ''}`, focus: 'save' });
       }
       catch (err) { if (!quiet(err)) say(smsg, 'err', err.message); save.disabled = false; if (still()) save.focus(); }
     } });

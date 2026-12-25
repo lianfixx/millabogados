@@ -1,6 +1,6 @@
 # MILLA ABOGADOS
 
-> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en `millabogados.milla-abogados.workers.dev` (sin indexar); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
+> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en [millabogados.milla-abogados.workers.dev](https://millabogados.milla-abogados.workers.dev) (sin indexar; en línea está la versión del 24-dic-2026, y la de este repositorio espera su publicación, ver [`docs/PENDIENTES.md`](docs/PENDIENTES.md)); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
 
 Repositorio completo del sitio web, preparado para que cualquier IA o persona retome el trabajo. Lee primero [`CLAUDE_GUIDE.md`](CLAUDE_GUIDE.md) y [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 
@@ -19,7 +19,7 @@ npm test
 - `src/worker.js`: Worker de Cloudflare con el Buzón Jurídico, la agenda de asesoría virtual, Turnstile y cabeceras de seguridad.
 - `src/admin.js` y `public/bandeja.html`: bandeja privada de consultas y citas, conservación, supresión y entrega al Panel de MILLA.
 - `migrations/`: base de datos D1.
-- `tests/`: pruebas del Worker (115).
+- `tests/`: pruebas del Worker (119).
 - `docs/CLOUDFLARE.md`: variables, secretos, publicación, respaldo y conexión del dominio.
 - `docs/OPERACION.md`, `docs/CALCOM.md`, `docs/PENDIENTES.md`: día a día, Cal.com paso a paso y lo que falta.
 
@@ -34,7 +34,7 @@ npm test
 
 ## Seguridad
 
-No incluir en el repositorio claves, tokens, contraseñas ni datos de clientes. Las claves públicas (Turnstile) y los secretos (Turnstile, Resend, Cal.com) se configuran en Cloudflare; ver `docs/CLOUDFLARE.md`.
+No incluir en el repositorio claves, tokens, contraseñas ni datos de clientes. La clave pública de Turnstile va en `wrangler.jsonc`. Los secretos se cargan en Cloudflare, nunca aquí: `TURNSTILE_SECRET`, `HASH_SALT` y `MILLA_INTAKE_SECRET` (el mismo valor que en `panel-milla`) ya están; `RESEND_API_KEY` y `CAL_API_KEY`, cuando se activen. Ver `docs/CLOUDFLARE.md`.
 
 ---
 

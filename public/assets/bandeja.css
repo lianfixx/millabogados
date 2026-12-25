@@ -24,7 +24,7 @@ label{display:block;margin:14px 0 6px;font-size:12px;font-weight:600;letter-spac
 .msg{min-height:1.5em;margin:12px 0 0;font-size:14px}.msg.err{color:var(--err)}.msg.ok{color:var(--ok)}
 .login{max-width:420px;margin:9vh auto;padding:0 20px}
 .login h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:42px;line-height:1.05;margin:0 0 10px}
-.login p{color:var(--navy-soft)}.login .primary{width:100%;margin-top:20px}
+.login p{color:var(--navy-soft)}.login .hint{font-size:13px;line-height:1.5;margin:8px 0 0}.login .hint.err{color:var(--err)}.login form>.hint{margin-top:14px}.login .primary{width:100%;margin-top:20px}
 .app{padding:18px clamp(16px,4vw,40px) 40px}
 .tabs{display:flex;gap:6px;border-bottom:1px solid var(--border)}
 .tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--navy-soft)}
