@@ -19,7 +19,7 @@ npm test
 - `src/worker.js`: Worker de Cloudflare con el Buzón Jurídico, la agenda de asesoría virtual, Turnstile y cabeceras de seguridad.
 - `src/admin.js` y `public/bandeja.html`: bandeja privada de consultas y citas, conservación, supresión y entrega al Panel de MILLA.
 - `migrations/`: base de datos D1.
-- `tests/`: pruebas del Worker (119).
+- `tests/`: pruebas del Worker.
 - `docs/CLOUDFLARE.md`: variables, secretos, publicación, respaldo y conexión del dominio.
 - `docs/OPERACION.md`, `docs/CALCOM.md`, `docs/PENDIENTES.md`: día a día, Cal.com paso a paso y lo que falta.
 

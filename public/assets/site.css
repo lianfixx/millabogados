@@ -189,7 +189,8 @@ html.js-reveal .scroll-reveal.is-visible{opacity:1;transform:none}
 .booking-calendar .calendar-hint{margin:12px 0 0;font-size:13px;font-weight:400;line-height:1.5;letter-spacing:normal;text-transform:none;color:#8a2b1d}
 .booking-calendar .calendar-hint:empty{display:none}
 @media (forced-colors:active){.legal-inbox .field-group :is(input,select,textarea):focus,.booking-details .field-group :is(input,select,textarea):focus{outline:2px solid highlight}}
-/* Contraste alto (colores forzados): el día y la hora elegidos se distinguen. */
+/* Contraste alto (colores forzados): los botones de envío conservan su contorno; el día y la hora elegidos se distinguen. */
+@media (forced-colors:active){.inbox-submit,.booking-submit{border:1px solid ButtonText}}
 @media (forced-colors:active){.calendar-grid button.selected,.booking-times button.selected{forced-color-adjust:none;background:Highlight;border-color:Highlight;color:HighlightText}}
 /* 404: el pie llega al borde inferior en pantallas altas. */
 body:has(>main>.not-found){display:flex;flex-direction:column;min-height:100vh;min-height:100svh}

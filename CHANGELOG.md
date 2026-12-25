@@ -2,6 +2,29 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · cuarta verificación: la vía para publicar el Panel fallaba, y otros ajustes
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta» y «continúa». Revisión independiente de las correcciones del día, con un verificador por cada parte: 16 hallazgos, todos confirmados (dos eran el mismo).
+- Corrige, como entrada nueva, lo que las entradas de abajo dicen de más:
+  - «Pasos de Workers Builds ensayados»: el ensayo usó npm 11 y Cloudflare instala con npm 10.9.2, con el que el Panel no se instala. La publicación habría fallado en el primer intento. Ya está corregido en el Panel.
+  - «Cada push publica sólo si pasan las pruebas» era cierto para el sitio, no para el Panel. Ahora lo es para los dos.
+  - «Guardar el estado conserva la nota»: no, si la red se cortaba justo después de guardar.
+- Cambios:
+  - Agenda: si el mes está por terminar y la persona ya escribe en el Buzón, la carga del mes siguiente ya no le quita el foco (era un defecto de hoy). En teléfono horizontal o con zoom, el día enfocado queda a la vista.
+  - Bandeja: si la red se corta después de guardar, la ficha se queda con lo escrito y dice qué sí se guardó. El motivo y la nota conservan el foco y el cursor mientras se guarda, y el estado no se puede cambiar a medias.
+  - Contraste alto: los dos botones de envío tienen contorno.
+  - Panel: anotar el resultado de una entrega se intenta hasta tres veces, y una cancelación ARCO que coincide con la entrega queda anotada en la misma sentencia.
+  - Documentos: `CLAUDE_GUIDE.md` explica las dos vías para publicar y advierte que, una vez conectado GitHub, subir a la rama publica; `docs/OPERACION.md` ya no dice que la base «se recupera sola» y cubre los casos en que hay que avisar de una cancelación; `docs/CLOUDFLARE.md` con los comandos y el nombre de los controles vigentes.
+- Archivos: `src/worker.js`, `public/assets/app.js`, `bandeja.js` y `site.css`, versión 20261225c en las páginas, `tests/worker.test.mjs`, `CLAUDE_GUIDE.md`, `README.md`, `docs/CLOUDFLARE.md`, `docs/OPERACION.md`, `docs/CALCOM.md`, este registro.
+- Verificación:
+  - `npm test` (Node 24.22.3) → aprobado (122/122, 2 nuevas). `npm run check`, con arranque real en workerd → aprobado.
+  - Navegador (Chromium con Playwright, API y Turnstile simulados) → aprobado: las 83 comprobaciones generales, las 44 de la ronda anterior y 35 nuevas.
+  - No ejecutado: Safari real, Turnstile real, publicación.
+- Pendiente:
+  - (Emi) Conectar los dos Workers con GitHub en Cloudflare o recargar el Box.
+  - (Claude) Publicar `panel-milla` y después el sitio, y comprobar en línea.
+
 ## 2026-12-25 · migración 0007 aplicada en producción y publicación sin variables que capturar
 
 - Agente: Claude Code (sesión en la nube)

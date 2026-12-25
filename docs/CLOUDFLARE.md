@@ -28,7 +28,7 @@ Se cargan desde el Box por entrada estándar (`… | npx wrangler secret put NOM
 | `HASH_SALT` | Sal de la huella de conexión (límites por hora). | `openssl rand -hex 32 \| npx wrangler secret put HASH_SALT`. Cambiarlo sólo reinicia los límites de la hora en curso. Si falta, el Worker usa una sal pública y deja `hash_salt_config` en el registro de errores. |
 | `TURNSTILE_SECRET` | Verificación de Turnstile en el buzón, la agenda y el acceso a `/bandeja`. | Del widget «MILLA ABOGADOS sitio» en Turnstile (ahí se puede rotar); la clave pública va en `TURNSTILE_SITE_KEY`. Sin él, `/api/config` no publica la clave y la bandeja responde 503. |
 | `MILLA_INTAKE_SECRET` | Firma HMAC de la entrega al Panel. | `openssl rand -hex 32`, **el mismo valor en `panel-milla` y en `millabogados`** (ver abajo). Mientras sólo uno tenga el nuevo, las entregas quedan en `error:401` y el cron las reintenta cada hora. |
-| `RESEND_API_KEY` | Correos. | La crea Emi en Resend (permiso «Sending access», limitada a `avisos.millabogados.com`) y la pone ella misma como secreto en el panel de Cloudflare; no pasa por el chat ni por el Box. Si se pierde o se filtra: borrarla en Resend › API Keys, crear otra y reemplazar el secreto. Ver «Correo (Resend)». |
+| `RESEND_API_KEY` | Correos. | La crea Emi en Resend (permiso «Sending access», limitada a `avisos.millabogados.com`) y la guarda Emi como secreto en el panel de Cloudflare; no pasa por el chat ni por el Box. Si se pierde o se filtra: borrarla en Resend › API Keys, crear otra y reemplazar el secreto. Ver «Correo (Resend)». |
 | `CAL_API_KEY` | Cal.com (opcional). | Del panel de Cal.com, cuando se active. |
 
 Cargar `MILLA_INTAKE_SECRET` en los dos Workers sin que pase por la terminal ni por el historial:
@@ -85,19 +85,19 @@ Comprobar después: `/`, `/servicios/fiscal`, `/aviso-de-privacidad`, `/api/conf
 
 ## Publicar sin el Box: Cloudflare compila desde GitHub (Workers Builds)
 
-Es la función oficial de Cloudflare para publicar un Worker desde su repositorio (Workers › CI/CD › Builds, consultada el 25-dic-2026). Se conecta una vez, desde el navegador, y no necesita el Box, una terminal ni copiar claves. Incluye 3 000 minutos de compilación al mes en Workers Free y 6 000 en Workers Paid; una publicación de estos proyectos tarda pocos minutos. Los dos juegos de comandos se ensayaron el 25/12/2026 en copias limpias, con `--dry-run` en lugar de publicar.
+Es la función oficial de Cloudflare para publicar un Worker desde su repositorio (Workers › CI/CD › Builds, consultada el 25-dic-2026). Se conecta una vez, desde el navegador, y no necesita el Box, una terminal ni copiar claves. Incluye 3 000 minutos de compilación al mes en Workers Free y 6 000 en Workers Paid; una publicación de estos proyectos tarda pocos minutos. Los comandos se ensayaron el 25/12/2026 en copias limpias, con `--dry-run` en lugar de publicar. Cloudflare instala con npm 10.9.2, que el sitio acepta y el Panel no: por eso `package.json` del Panel fija `packageManager`. Lo que no se puede ensayar sin conectar la cuenta es la publicación misma.
 
-**Qué cambia:** desde que se conecta, cada push a la rama indicada publica solo si pasan las pruebas. Si algo falla, sigue en línea la versión anterior. Los secretos ya cargados se conservan. Las migraciones de D1 no van incluidas: se aplican antes del push (desde la nube se puede).
+**Qué cambia:** desde que se conecta, cada push a la rama indicada publica solo si pasan las pruebas. Si algo falla, sigue en línea la versión anterior. Los secretos ya cargados se conservan. Las migraciones de D1 no van incluidas: se aplican antes del push (desde la nube se puede). Como subir a esa rama equivale a publicar, cada push pide la autorización de Emi, igual que una publicación.
 
 La conexión la hace Emi, porque autoriza a Cloudflare a leer los repositorios:
 
 1. **Primero el Panel.** Workers & Pages › `panel-milla` (nunca `panel-firma`) › Settings › Builds › Connect › GitHub. Al instalar la app de Cloudflare, elegir «Only select repositories» y marcar `PANEL-FIRMA-` y `millabogados`.
    - Repositorio `PANEL-FIRMA-`, rama de producción `claude/intake-sitio-milla`.
-   - Build command: `npm run build:milla`. Deploy command: `npx wrangler deploy`. No hay variables que capturar.
+   - Build command: `npm run build:milla` (corre las pruebas, compila y prepara). Deploy command: `npm run deploy:milla`, que se detiene si el Worker conectado no es `panel-milla`. No hay variables que capturar.
 2. **Después el sitio.** Workers & Pages › `millabogados` › Settings › Builds › Connect.
    - Repositorio `millabogados`, rama de producción `claude/gallant-knuth-m2wp1y`.
    - Build command: `npm test && npm run check`. Deploy command: `npx wrangler deploy`.
-3. En los dos, dejar apagadas las compilaciones de otras ramas (Preview): usarían la base de producción.
+3. En los dos, en Settings › Build › Branch control, dejar sin marcar «Enable Preview Builds»: los proyectos no tienen configuración de prueba (bloque `previews`), así que las compilaciones de otras ramas fallarían.
 4. Avisar a Claude, que hace el push que dispara la publicación y comprueba el resultado en línea.
 
 ## Respaldo y recuperación
@@ -165,7 +165,7 @@ Orden para activarlo (publicar `MAIL_FROM` antes de que Resend verifique el domi
 
 ## Pruebas
 
-`npm test` (Node 24, como el Panel; basta 22.13+; 119 pruebas con D1 simulada en `node:sqlite` (con `batch()` en una transacción y fallos inyectados), una variante con latencia para las ráfagas simultáneas, otra con el tope de consultas por invocación, reloj simulado para la conservación, Resend simulado (Reply-To y errores) y un Panel simulado que verifica la firma y responde según el contrato de entrega, de supresión y de estado, con y sin registros conservados; las funciones de texto de la bandeja se prueban sin navegador, cortadas por nombre de `public/assets/bandeja.js`), `npm run check` (sintaxis, `wrangler deploy --dry-run` y arranque en el motor real con `tools/arranque.mjs`), `npx wrangler dev` para probar en local (`npm run db:migrate:local` antes). Como `TURNSTILE_SITE_KEY` está en `wrangler.jsonc`, en local hace falta `.dev.vars` (ignorado por git) con `TURNSTILE_TEST_MODE` en `1` y, como `TURNSTILE_SECRET` y `TURNSTILE_SITE_KEY`, las claves de prueba «siempre aprueba» de la documentación de Turnstile; si no, los envíos responden 503.
+`npm test` (Node 24, como el Panel; basta 22.13+; con D1 simulada en `node:sqlite` (con `batch()` en una transacción y fallos inyectados), una variante con latencia para las ráfagas simultáneas, otra con el tope de consultas por invocación, reloj simulado para la conservación, Resend simulado (Reply-To y errores) y un Panel simulado que verifica la firma y responde según el contrato de entrega, de supresión y de estado, con y sin registros conservados; las funciones de texto de la bandeja se prueban sin navegador, cortadas por nombre de `public/assets/bandeja.js`), `npm run check` (sintaxis, `wrangler deploy --dry-run` y arranque en el motor real con `tools/arranque.mjs`), `npx wrangler dev` para probar en local (`npm run db:migrate:local` antes). Como `TURNSTILE_SITE_KEY` está en `wrangler.jsonc`, en local hace falta `.dev.vars` (ignorado por git) con `TURNSTILE_TEST_MODE` en `1` y, como `TURNSTILE_SECRET` y `TURNSTILE_SITE_KEY`, las claves de prueba «siempre aprueba» de la documentación de Turnstile; si no, los envíos responden 503.
 
 ## Bandeja privada (`/bandeja`)
 

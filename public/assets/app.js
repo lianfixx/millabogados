@@ -740,6 +740,7 @@
     const llegada = performance.getEntriesByType?.('navigation')[0]?.type;
     const aLaAgenda = location.hash === '#agenda' && llegada !== 'reload' && llegada !== 'back_forward';
     let primera = true;
+    let touched = false;
     const load = async () => {
       state.abort?.abort();
       const ctrl = new AbortController();
@@ -764,7 +765,7 @@
         if (primera && !state.date && sigue <= max && !Object.values(state.availability).some((h) => h.length)) {
           primera = false; state.month = sigue;
           await load();
-          if (aLaAgenda && !form.contains(document.activeElement)) focusDay();
+          if (aLaAgenda && !touched && (!document.activeElement || document.activeElement === document.body)) focusDay();
           return;
         }
         primera = false;
@@ -817,19 +818,25 @@
     // inmediato (con ratón no se dibuja el contorno; con teclado sí).
     const firstDay = () => grid.querySelector('button[aria-pressed="true"]:not(:disabled)') || grid.querySelector('button:not(:disabled)');
     const focusDay = () => firstDay()?.focus({ preventScroll: true });
+    // Si desde el inicio hasta el destino no cabe en la pantalla (teléfono horizontal, zoom), se centra el destino.
+    const bajoEncabezado = () => Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0);
+    const cabe = (inicio, destino) => !destino || destino.getBoundingClientRect().bottom - inicio.getBoundingClientRect().top <= innerHeight - bajoEncabezado();
+    const aLaVista = (inicio, destino, behavior) => {
+      const junto = cabe(inicio, destino);
+      (junto ? inicio : destino).scrollIntoView({ block: junto ? 'start' : 'center', behavior });
+    };
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href$="#agenda"]');
       if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (new URL(a.href, location.href).pathname !== location.pathname) return;
-      setTimeout(focusDay, 0);
+      setTimeout(() => { if (!cabe(form, firstDay())) aLaVista(form, firstDay(), reducedMotion ? 'instant' : 'smooth'); focusDay(); }, 0);
     });
     // Al llegar desde otra página, las imágenes y las fuentes de arriba todavía cambian la altura: se coloca al inicio, al
     // terminar la carga y con las fuentes listas, sin desplazamiento suave, y se deja en paz en cuanto la persona actúa.
     // Al recargar o volver con «Atrás», el navegador recupera la posición y no se toca.
     if (aLaAgenda) {
-      let touched = false;
       for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; }, { once: true, passive: true });
-      const place = () => { if (touched) return; form.scrollIntoView({ block: 'start', behavior: 'instant' }); focusDay(); };
+      const place = () => { if (touched) return; aLaVista(form, firstDay(), 'instant'); focusDay(); };
       requestAnimationFrame(place);
       if (document.readyState !== 'complete') addEventListener('load', () => requestAnimationFrame(place), { once: true });
       document.fonts?.ready.then(() => requestAnimationFrame(place));
@@ -842,8 +849,7 @@
       const target = state.date ? timesRow.querySelector('button:not(:disabled)') || firstDay() : firstDay();
       // Sólo se desplaza si lo que falta no está a la vista: en una pantalla amplia el botón y el aviso no se mueven.
       const falta = (state.date ? timesRow : grid).getBoundingClientRect();
-      const top = Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0);
-      if (falta.top < top || falta.bottom > innerHeight) (state.date ? timesLabel : form).scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+      if (falta.top < bajoEncabezado() || falta.bottom > innerHeight) aLaVista(state.date ? timesLabel : form, target, reducedMotion ? 'instant' : 'smooth');
       target?.focus({ preventScroll: true });
     };
     // Igual que en el Buzón: el envío se registra antes de preparar Turnstile.

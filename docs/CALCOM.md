@@ -46,7 +46,7 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
 
 8. Pone los números en `CAL_EVENT_ERIKA` y `CAL_EVENT_SOCIOS` de `wrangler.jsonc` (`CAL_EVENT_AMBOS` se queda vacío hasta
    resolver «Coordinación conjunta»), corre las
-   pruebas y publica desde el Box (publicar después no borra el secreto).
+   pruebas y publica como indica `docs/CLOUDFLARE.md` (publicar después no borra el secreto).
 9. Comprueba que `GET /api/advisory` responde con `"source": "calendar"` en cada agenda configurada.
 
 ## Prueba (Emi, desde su teléfono)

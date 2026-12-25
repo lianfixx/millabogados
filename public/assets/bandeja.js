@@ -264,7 +264,7 @@
   const quiet = (err) => err.message === SESSION_ENDED || err.message === MUST_CHANGE || err.name === 'AbortError';
   const needsChange = (s) => Boolean(s && (s.mustChange || (s.user && s.user.mustChange)));
 
-  const state = { user: null, type: 'contact', status: '', q: '', current: null, timer: null, listSeq: 0, listAbort: null, detailSeq: 0, mustChange: false };
+  const state = { user: null, type: 'contact', status: '', q: '', current: null, timer: null, listSeq: 0, listAbort: null, detailSeq: 0, vista: 0, fallo: 0, mustChange: false };
   const announce = (text) => { $('[data-announce]').textContent = text; };
 
   // ---------- Turnstile en el acceso ----------
@@ -616,11 +616,23 @@
     const box = $('[data-detail]');
     let data;
     try { data = await api(`/api/admin/item?type=${type}&ref=${encodeURIComponent(ref)}`); } catch (err) {
-      if (seq === state.detailSeq && !quiet(err)) box.replaceChildren(el('p', { class: 'msg err', text: err.message }));
+      if (seq !== state.detailSeq || quiet(err)) return;
+      // Si sólo falló volver a pintar el mismo folio, se queda a la vista con lo que la persona escribió y se dice qué sí se
+      // guardó. Tras una supresión no: el detalle todavía muestra los datos que se acaban de borrar.
+      const conserva = box.dataset.ref === ref && (!notice || notice.focus === 'save' || notice.where === 'note');
+      const linea = conserva ? $('[data-smsg]', box) : null;
+      const texto = `${notice?.text ? `${notice.text} No se pudo actualizar la vista. ` : ''}${err.message}`;
+      if (!linea) { delete box.dataset.ref; box.replaceChildren(el('p', { class: 'msg err', text: texto })); announce(texto); return; }
+      state.fallo = seq;
+      if (notice?.where === 'note') $('#detail-note', box).value = '';
+      box.querySelectorAll('[data-focus="save"],[data-focus="note"],#detail-status').forEach((b) => { b.disabled = false; });
+      say(linea, 'err', texto);
       return;
     }
     if (seq !== state.detailSeq || type !== state.type) return;
-    const still = () => seq === state.detailSeq && type === state.type;
+    // La ficha sigue siendo la abierta: nadie pidió otra después, o lo último que se pidió fue volver a pintarla y falló.
+    const still = () => type === state.type && (seq === state.detailSeq || (seq === state.vista && state.fallo === state.detailSeq));
+    state.vista = seq;
     const it = data.item;
     // Una cancelación ARCO registrada después de la supresión por plazo (cancelarTrasPlazo en src/admin.js) deja el folio
     // como 'arco', pero los datos de aquí los suprimió el plazo.
@@ -633,16 +645,16 @@
     const suppressed = Boolean(it.suppressed_at);
     const sel = el('select', { id: 'detail-status', disabled: suppressed }, Object.entries(STATUS[type]).map(([v, t]) => el('option', { value: v, text: t })));
     sel.value = it.status;
-    const smsg = el('p', { class: 'msg', role: 'status' });
+    const smsg = el('p', { class: 'msg', role: 'status', 'data-smsg': true });
     const save = el('button', { type: 'button', class: 'primary', text: 'Guardar estado', disabled: suppressed, 'data-focus': 'save', onclick: async () => {
-      save.disabled = true; smsg.className = 'msg'; smsg.textContent = 'Guardando y avisando al Panel…';
+      save.disabled = true; sel.disabled = true; smsg.className = 'msg'; smsg.textContent = 'Guardando y avisando al Panel…';
       try {
         const r = await api('/api/admin/item/status', { method: 'POST', body: { type, ref, status: sel.value } });
         refresh();
         const todo = (r.pendientes || []).join(' ');
         if (still()) await open(ref, { text: `Estado guardado${r.panel === 'hecho' ? ', también en el Panel' : ''}.${todo ? ' ' + todo : ''}`, focus: 'save' });
       }
-      catch (err) { if (!quiet(err)) say(smsg, 'err', err.message); save.disabled = false; if (still()) save.focus(); }
+      catch (err) { if (!quiet(err)) say(smsg, 'err', err.message); save.disabled = false; sel.disabled = false; if (still()) save.focus(); }
     } });
     const note = el('textarea', { id: 'detail-note', rows: 3, maxlength: 4000, disabled: suppressed, placeholder: 'Nota interna: llamada, respuesta enviada, próximos pasos…' });
     const nmsg = el('p', { class: 'msg', role: 'status' });
@@ -746,8 +758,9 @@
       } });
       privacy = el('details', { class: 'privacy-box' }, [
         el('summary', { text: porPlazo ? 'Derechos ARCO: registrar la cancelación de este folio' : 'Derechos ARCO: suprimir datos de este folio' }),
-        // Toda supresión desde aquí queda como cancelación ARCO (supresion_tipo 'arco') y así llega al Panel: no es para
-        // datos que sólo dejaron de ser necesarios, que suprime el plazo de conservación (suprimirPorPlazo en src/admin.js).
+        // Toda supresión desde aquí se guarda con supresion_tipo 'arco' (también la de datos sensibles sin consentimiento;
+        // el motivo dice cuál fue) y se pide al Panel. No es para datos que sólo dejaron de ser necesarios: ésos los
+        // suprime el plazo de conservación (suprimirPorPlazo en src/admin.js).
         el('p', { class: 'empty', text: porPlazo
           ? `Los datos de este folio ya se suprimieron aquí por el plazo de conservación, que no toca el Panel. Si la persona pide la cancelación de sus datos (derechos ARCO), regístrala aquí: queda en la bitácora con su motivo y no se puede deshacer.${panelAviso || ' Este folio no llegó al Panel de MILLA: allá no hay nada que pedir.'}`
           : `Úsalo cuando la persona pida la cancelación de sus datos (derechos ARCO) o cuando mandó datos sensibles y no dio su consentimiento por escrito. Se borra todo el folio y no se puede deshacer; el motivo que escribas queda en la bitácora. Si los datos sólo dejaron de ser necesarios, no hace falta: los folios cerrados se suprimen solos 12 meses después de su última actividad.${panelAviso}` }),
@@ -758,7 +771,9 @@
     // Al volver a pintar el mismo folio se conserva lo que la persona escribió y todavía no guarda.
     const v = (id) => $(id, box)?.value || '';
     const antes = box.dataset.ref === ref ? { nota: v('#detail-note'), motivo: v('#detail-reason'), estado: v('#detail-status') === box.dataset.estado ? '' : v('#detail-status') } : null;
-    const enNota = antes && document.activeElement?.id === 'detail-note' && notice?.where !== 'note';
+    const act = document.activeElement;
+    const campo = antes && notice?.where !== 'note' && ['detail-note', 'detail-reason'].includes(act?.id) ? { id: act.id, de: act.selectionStart, a: act.selectionEnd } : null;
+    const arcoAbierto = Boolean(antes && $('.privacy-box', box)?.open);
     box.dataset.ref = ref; box.dataset.estado = it.status;
     box.replaceChildren(...[
       el('p', { class: 'row' }, [el('span', { class: `badge s-${it.status}`, text: label(type, it.status) }), ' ', el('span', { text: ref })]),
@@ -794,7 +809,10 @@
     if (text) say(donde, notice.kind === 'err' ? 'err' : 'ok', text);
     if (notice?.where === 'privacy' && pmsg) privacy.open = true;
     const again = notice?.focus ? box.querySelector(`[data-focus="${notice.focus}"]`) : null;
-    (enNota ? note : again && !again.disabled ? again : title).focus();
+    if (arcoAbierto && privacy) privacy.open = true;
+    const sigue = campo && $(`#${campo.id}`, box);
+    if (sigue && !sigue.disabled) { sigue.focus(); sigue.setSelectionRange(campo.de, campo.a); }
+    else (again && !again.disabled ? again : title).focus();
     announce(text || `Folio ${ref} abierto`);
   }
 

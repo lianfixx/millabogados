@@ -48,9 +48,10 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
 - Plazos del Aviso: respuesta en veinte días hábiles y, si procede, cumplimiento dentro de los quince días hábiles
   siguientes, ampliables una vez por un periodo igual cuando el caso lo justifique.
 - La cancelación se hace con «Suprimir datos» en el folio (sólo la cuenta titular), que también la pide al Panel.
-- Antes de suprimir, anota fuera del folio el medio de contacto que dio la persona. Cuando el folio diga «Borrado también
-  en el Panel» y no queden tareas a mano, avísale que sus datos se cancelaron (art. 24 de la LFPDPPP). Después borra ese
-  contacto.
+- Antes de suprimir, anota fuera del folio el medio de contacto que dio la persona. Avísale que sus datos se cancelaron
+  (art. 24 de la LFPDPPP) cuando no queden tareas a mano y el folio diga «Borrado también en el Panel», o cuando no
+  muestre «Supresión en el Panel» porque nunca llegó allá. Si dice «Borrado en el Panel, salvo…» y esa revisión ya se
+  atendió, dile también qué datos se conservan y por qué (art. 25). Después borra ese contacto.
   La rectificación y lo que queda a mano están en `docs/CLOUDFLARE.md` › «Bandeja privada».
 
 ## Panel de MILLA
@@ -76,5 +77,6 @@ la anterior.
 
 - Si algo falla, los visitantes ven un mensaje que los manda a WhatsApp o al correo, y el error queda en Workers Issues.
   Mientras no haya un aviso automático, revisa Issues al revisar la bandeja.
-- La base se recupera sola hasta 30 días atrás con el historial de Cloudflare. Una copia aparte sólo se guarda cifrada
+- La base se puede regresar a cualquier minuto de los últimos 30 días, pero no se restaura sola. Si falta información,
+  avisa a Emi ese mismo día: restaurar reemplaza toda la base y necesita su autorización. Una copia aparte sólo se guarda cifrada
   (`docs/CLOUDFLARE.md` › «Respaldo y recuperación»).

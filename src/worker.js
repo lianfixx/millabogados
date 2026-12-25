@@ -483,39 +483,42 @@ async function estadoDeRespuesta(res) {
   return data?.status === esperado ? 'entregado' : 'error:respuesta';
 }
 
+// D1 repite sola las lecturas que fallan por un corte pasajero, pero no las escrituras. Las que anotan el resultado de una
+// entrega se pueden repetir sin efectos dobles: se intentan hasta tres veces antes de darlas por perdidas.
+async function conReintento(escribir) {
+  for (const espera of [200, 400]) {
+    try { return await escribir(); } catch { await new Promise((r) => setTimeout(r, espera)); }
+  }
+  return escribir();
+}
+
 // Si mientras se enviaba el folio se suprimió en la bandeja, la supresión no supo que el folio llegaba al Panel: se
 // anota el resultado y, si llegó o pudo llegar, en una cancelación ARCO se suprime también allá en este momento (si el
 // Panel no responde, queda pendiente para el cron). Una supresión por plazo no se propaga al Panel: lo que acaba de
 // llegar allá se queda y se deja como pendiente manual para revisarlo. Si el estado del folio cambió antes de llegar al
 // Panel (por ejemplo, la cita ya se confirmó o se canceló), se le avisa en ese momento.
-async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualizado) {
+async function revisarTrasEntrega(env, table, tipo, referencia, estado) {
   const row = await env.DB.prepare(`SELECT suppressed_at, supresion_tipo, status FROM ${table} WHERE reference = ?1`).bind(referencia).first();
   if (!row) return;
   if (row.suppressed_at) {
-    if (!actualizado) {
-      await env.DB.prepare(
-        `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2
-         WHERE reference = ?3 AND (panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:')`,
-      ).bind(estado, new Date().toISOString(), referencia).run();
-    }
     if (!panelAlcanzado(estado)) return;
     if (row.supresion_tipo === 'plazo') {
       // La misma tarea que deja la supresión por plazo de un folio que llegó al Panel, y una sola vez: si el folio ya
       // tenía un error que pudo llegar, el plazo ya la dejó (se compara la línea completa en la misma sentencia).
       const tarea = revisionPlazoPanel(referencia);
-      await env.DB.prepare(
+      await conReintento(() => env.DB.prepare(
         `UPDATE ${table} SET pendiente_manual = CASE
            WHEN instr(char(10) || COALESCE(pendiente_manual, '') || char(10), char(10) || ?1 || char(10)) > 0 THEN pendiente_manual
            ELSE COALESCE(pendiente_manual || char(10), '') || ?1 END
          WHERE reference = ?2`,
-      ).bind(tarea, referencia).run();
+      ).bind(tarea, referencia).run());
       await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia,
         `Entrega simultánea a la supresión por plazo: el folio ${estado === 'entregado' ? 'llegó' : 'pudo llegar'} al Panel de MILLA y allá no se suprime. Falta: ${tarea}`);
       return;
     }
     // Se marca aunque ya dijera «hecho»: esta entrega pudo crear registros después de esa supresión.
-    await env.DB.prepare(`UPDATE ${table} SET panel_supresion = 'pendiente', panel_supresion_at = ?1 WHERE reference = ?2 AND suppressed_at IS NOT NULL`)
-      .bind(new Date().toISOString(), referencia).run();
+    await conReintento(() => env.DB.prepare(`UPDATE ${table} SET panel_supresion = 'pendiente', panel_supresion_at = ?1 WHERE reference = ?2 AND suppressed_at IS NOT NULL`)
+      .bind(new Date().toISOString(), referencia).run());
     const r = await suprimirEnPanel(env, referencia, tipo);
     await auditarSistema(env, 'Panel de MILLA', ITEM_TYPE[tipo], referencia,
       `Entrega simultánea a la supresión en la bandeja. ${resultadoSupresionPanel(r, referencia)}`);
@@ -754,17 +757,20 @@ export async function entregarAlPanel(env, referencia, tipo) {
       estado = err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red';
     }
     // Un 401, 404 o 503 no borra un «pudo llegar» anterior (panelStatusTrasIntento); el cron corta con `estado`.
-    // Si llegó o pudo llegar y el estado del folio ya no es el inicial, el aviso queda pendiente en la misma sentencia:
-    // si algo falla después, el cron lo encuentra.
-    const cambio = `status <> '${ESTADO_INICIAL[tipo]}'`;
+    // Si llegó o pudo llegar, la misma sentencia deja pendiente lo que falta avisar allá, y si algo falla después el cron
+    // lo encuentra: el estado, si ya no es el inicial, o la supresión, si el folio se canceló (ARCO) durante el envío.
+    const cambio = `suppressed_at IS NULL AND status <> '${ESTADO_INICIAL[tipo]}'`;
+    const arco = "suppressed_at IS NOT NULL AND supresion_tipo = 'arco'";
     const aviso = panelAlcanzado(estado)
-      ? `, panel_estado = CASE WHEN ${cambio} THEN 'pendiente' ELSE panel_estado END, panel_estado_at = CASE WHEN ${cambio} THEN ?2 ELSE panel_estado_at END`
+      ? `, panel_estado = CASE WHEN ${cambio} THEN 'pendiente' ELSE panel_estado END, panel_estado_at = CASE WHEN ${cambio} THEN ?2 ELSE panel_estado_at END,
+         panel_supresion = CASE WHEN ${arco} THEN 'pendiente' ELSE panel_supresion END, panel_supresion_at = CASE WHEN ${arco} THEN ?2 ELSE panel_supresion_at END`
       : '';
-    const upd = await env.DB.prepare(
-      `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2${aviso} WHERE reference = ?3 AND ${PANEL_PENDING}`,
-    ).bind(estado, new Date().toISOString(), referencia).run();
+    await conReintento(() => env.DB.prepare(
+      `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2${aviso}
+       WHERE reference = ?3 AND (panel_status IS NULL OR substr(panel_status, 1, 6) = 'error:')`,
+    ).bind(estado, new Date().toISOString(), referencia).run());
     try {
-      await revisarTrasEntrega(env, table, tipo, referencia, estado, Boolean(upd?.meta?.changes));
+      await revisarTrasEntrega(env, table, tipo, referencia, estado);
     } catch (err) {
       console.error('panel_revision', tipo, err?.name || '');
     }

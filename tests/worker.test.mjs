@@ -988,6 +988,47 @@ test('panel: un fallo pasajero de D1 justo después de anotar la entrega no pier
   assert.equal(estadoRow('contact_messages', b.data.reference).panel_estado, 'hecho');
 });
 
+test('panel: si D1 falla al anotar una entrega que sí llegó, se repite la anotación y la supresión alcanza al Panel', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const panel = conectarPanel();
+  const ctx = makeCtx();
+  env.DB._fallar(/SET panel_status = CASE/, 2);
+  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  await ctx.settle();
+  assert.equal(panelRow('contact_messages', a.data.reference).panel_status, 'entregado');
+  const s = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref: a.data.reference, reason: 'Solicitud ARCO de prueba' } });
+  assert.equal(s.data.panel.supresion, 'hecho');
+  assert.deepEqual(supresiones(panel).map((r) => r.body.folio), [a.data.reference]);
+  // Tres fallas seguidas: queda sin anotar y la siguiente corrida del cron lo repite.
+  env.DB._fallar(/SET panel_status = CASE/, 3);
+  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  await ctx.settle();
+  assert.equal(panelRow('contact_messages', b.data.reference).panel_status, null);
+  await reintentarPanel(env);
+  assert.equal(panelRow('contact_messages', b.data.reference).panel_status, 'entregado');
+});
+
+test('panel: una cancelación ARCO durante la entrega queda pendiente aunque falle la revisión posterior', async () => {
+  const ref = 'FOLIO-20261225-CARR';
+  env.DB._db.prepare(`INSERT INTO contact_messages (reference, created_at, category, matter, name, email, phone, message,
+    related_parties, third_party_declared, privacy_accepted, source, ip_hash, status)
+    VALUES (?, '2026-12-25T10:00:00.000Z', 'Consulta inicial', 'Fiscal', 'Persona Ficticia', 'persona@example.com', '', 'Mensaje ficticio de prueba.', '', 1, 1, 'Directo', '', 'nuevo')`).run(ref);
+  const panel = conectarPanel((url) => {
+    if (url === PANEL_SUPRIMIR_URL) return Response.json({ status: 'suprimido', registros: 2 });
+    env.DB._db.prepare("UPDATE contact_messages SET name = 'Datos suprimidos', email = '', status = 'archivado', suppressed_at = '2026-12-25T00:00:00.000Z', supresion_tipo = 'arco' WHERE reference = ?").run(ref);
+    return Response.json({ status: 'creado' }, { status: 201 });
+  });
+  env.DB._fallar(/^SELECT suppressed_at, supresion_tipo, status FROM/, 1);
+  assert.equal(await entregarAlPanel(env, ref, 'buzon'), 'entregado');
+  assert.equal(panelRow('contact_messages', ref).panel_status, 'entregado');
+  assert.equal(supresionRow('contact_messages', ref).panel_supresion, 'pendiente');
+  assert.equal(estadoRow('contact_messages', ref).panel_estado, null, 'a un folio suprimido no se le avisa el estado');
+  await reintentarSupresionPanel(env);
+  assert.equal(supresionRow('contact_messages', ref).panel_supresion, 'hecho');
+  assert.deepEqual(supresiones(panel).map((r) => r.body.folio), [ref]);
+});
+
 test('panel: un segundo cambio durante el aviso no se da por hecho con el resultado del primero', async () => {
   await addAdmin();
   const { cookie } = await adminLogin();
