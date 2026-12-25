@@ -599,7 +599,7 @@ export const TIPO_PANEL = { contact: 'buzon', advisory: 'cita' };
 // Motivo que recibe el Panel en POST /api/intake/suprimir. Es fijo y no lleva el motivo escrito en la bandeja: queda en
 // la bitácora del Panel después de la supresión y no debe repetir datos de la persona. Sólo la cancelación ARCO llega
 // al Panel (la supresión por plazo no se propaga: ver suprimirPorPlazo).
-export const MOTIVO_PANEL = 'Cancelación de datos personales (derecho ARCO) registrada en la bandeja del sitio.';
+export const MOTIVO_PANEL = 'Supresión de datos personales registrada en la bandeja del sitio.';
 
 const correosPendientes = (emailStatus, reference) => (emailStatus && /sent/.test(emailStatus)
   ? `Borra del buzón de la firma los correos con el folio ${reference}.`

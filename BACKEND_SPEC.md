@@ -19,7 +19,8 @@
 ## API pública
 
 Todas las respuestas son JSON con `cache-control: no-store` salvo `/api/config`. Los `POST` exigen
-`content-type: application/json`, mismo origen y un cuerpo de 32 768 caracteres como máximo. `HEAD` se responde como `GET`, sin cuerpo.
+`content-type: application/json` y un cuerpo de 32 KB (32 768 bytes) como máximo, y rechazan con 403 un `Origin` distinto
+del sitio (sin esa cabecera se aceptan). `HEAD` se responde como `GET`, sin cuerpo.
 
 ### `GET /api/config`
 `{ turnstileSiteKey }`: la clave pública de Turnstile, o vacía si el secreto no está cargado.
@@ -37,7 +38,8 @@ Todas las respuestas son JSON con `cache-control: no-store` salvo `/api/config`.
   y manda el acuse (como máximo uno cada 24 horas por correo).
 
 ### `GET /api/advisory?recipient=&start=&end=` — disponibilidad
-`recipient`: `erika` (Abogada Titular), `socios` (Socio Director) o `ambos`. Rango de 31 días como máximo.
+`recipient`: `erika` (Abogada Titular), `socios` (Socio Director) o `ambos`. Entre `start` y `end` caben 31 días como
+máximo (32 fechas contando las dos).
 Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los días de descanso obligatorio del rango.
 
 ### `POST /api/advisory` — solicitud de videollamada
@@ -75,8 +77,9 @@ Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los d�
 ## Datos personales
 
 - Conservación: un folio cerrado se suprime en el sitio 12 meses después de su última actividad; los abiertos nunca.
-  Se conservan el folio, las fechas, el tipo de mensaje y la materia (o la agenda, el tema y el horario), el estado y la
-  bitácora; el Panel no se toca y queda la tarea de revisarlo allá.
+  Se conservan el folio, las fechas, el tipo de mensaje y la materia (o la agenda, el tema y el horario) y la bitácora,
+  que dice el estado que tenía; un mensaje del buzón queda «Archivado» y una cita conserva su estado. El Panel no se toca y
+  queda la tarea de revisarlo allá.
 - Supresión ARCO desde la bandeja, propagada al Panel; lo que no se puede hacer solo queda como pendiente manual.
 - El Aviso de Privacidad (versión 4.4) describe exactamente este tratamiento. Si el código cambia lo que hace con los
   datos, el Aviso cambia en el mismo commit y `AVISO_VERSION` sube con él.

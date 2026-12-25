@@ -68,5 +68,6 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
   revisar en cal.com/pricing si tiene costo: contratar es decisión de Emi. Mientras tanto, `CAL_EVENT_AMBOS` se deja
   vacío y esa agenda sigue en modo local.
 - **Versiones de la API.** La documentación de Cal.com exige `cal-api-version` 2024-09-04 para consultar horarios y
-  2026-02-25 para crear y cancelar reservas; así está en `src/worker.js`, con pruebas. Si Cal.com cambia de versión,
+  2026-02-25 para crear y cancelar reservas; la de reservas está en `src/constantes.js` y la de
+  horarios en `src/worker.js`, las dos con pruebas. Si Cal.com cambia de versión,
   la cita de prueba lo muestra antes de que llegue una real.

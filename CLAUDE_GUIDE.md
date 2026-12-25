@@ -76,9 +76,10 @@ La escultura «Equilibrio 01» es el SVG animado original.
 ## Skills y herramientas con las que se trabaja este sitio
 
 - **`paginas-de-venta`:** el método de Emi para páginas que venden un servicio (una promesa, una sola acción, objeciones
-  resueltas, prueba real). De ahí salen la acción única «Agendar consulta», el orden de la portada y la lista de lo que
-  falta: precio, garantía y casos.
-- **`panel-firma`:** cómo es el Panel y qué no se toca de Castorena.
+  resueltas, prueba real). De ahí salen la acción única «Agendar consulta» y la lista de lo que falta: precio, garantía
+  y casos. El orden de las secciones no sale de la skill: es el del sitio original, por decisión de Emi.
+- **`panel-firma`:** pantallas y reglas del Panel de Castorena. El de MILLA (`panel-milla`) es otra instancia, con su
+  propia base: ver `docs/CLOUDFLARE.md` › «Conexión con el Panel de MILLA».
 - **Comprobación:** Playwright con teléfono y escritorio, axe (WCAG 2.2 AA) y `tools/arranque.mjs` en el motor real.
 - **Documentación vigente:** la de Cloudflare, Resend y Cal.com, y las leyes citadas en su texto del DOF. No se escribe
   de memoria.

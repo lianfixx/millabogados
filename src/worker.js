@@ -521,11 +521,8 @@ async function revisarTrasEntrega(env, table, tipo, referencia, estado, actualiz
       `Entrega simultánea a la supresión en la bandeja. ${resultadoSupresionPanel(r, referencia)}`);
     return;
   }
-  if (row.status !== ESTADO_INICIAL[tipo] && panelAlcanzado(estado)) {
-    await env.DB.prepare(`UPDATE ${table} SET panel_estado = 'pendiente', panel_estado_at = ?1 WHERE reference = ?2 AND suppressed_at IS NULL`)
-      .bind(new Date().toISOString(), referencia).run();
-    await avisarEstadoAlPanel(env, referencia, tipo);
-  }
+  // El aviso ya quedó 'pendiente' al anotar la entrega (entregarAlPanel); aquí se manda de inmediato.
+  if (row.status !== ESTADO_INICIAL[tipo] && panelAlcanzado(estado)) await avisarEstadoAlPanel(env, referencia, tipo);
 }
 
 // ---------- Estado del folio en el Panel de MILLA ----------
@@ -757,8 +754,14 @@ export async function entregarAlPanel(env, referencia, tipo) {
       estado = err?.name === 'TimeoutError' ? 'error:tiempo' : 'error:red';
     }
     // Un 401, 404 o 503 no borra un «pudo llegar» anterior (panelStatusTrasIntento); el cron corta con `estado`.
+    // Si llegó o pudo llegar y el estado del folio ya no es el inicial, el aviso queda pendiente en la misma sentencia:
+    // si algo falla después, el cron lo encuentra.
+    const cambio = `status <> '${ESTADO_INICIAL[tipo]}'`;
+    const aviso = panelAlcanzado(estado)
+      ? `, panel_estado = CASE WHEN ${cambio} THEN 'pendiente' ELSE panel_estado END, panel_estado_at = CASE WHEN ${cambio} THEN ?2 ELSE panel_estado_at END`
+      : '';
     const upd = await env.DB.prepare(
-      `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2 WHERE reference = ?3 AND ${PANEL_PENDING}`,
+      `UPDATE ${table} SET panel_status = ${panelStatusTrasIntento(1)}, panel_at = ?2${aviso} WHERE reference = ?3 AND ${PANEL_PENDING}`,
     ).bind(estado, new Date().toISOString(), referencia).run();
     try {
       await revisarTrasEntrega(env, table, tipo, referencia, estado, Boolean(upd?.meta?.changes));

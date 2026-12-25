@@ -68,6 +68,7 @@
     if (s === 'hecho') return `Actualizado${at}`;
     if (s === 'sin_registros') return 'Allá ya no hay un registro vigente de este folio';
     if (s === 'pendiente') return 'Se avisará en la próxima hora';
+    if (s === 'error:sin_configurar') return 'Pendiente: la conexión con el Panel no está configurada en el sitio; cámbialo también allá';
     if (s.startsWith('rechazado:')) return `El Panel no aceptó el cambio (${panelErr(s)}): hazlo también allá`;
     return `Todavía no se actualiza (${panelErr(s)}); se reintenta cada hora`;
   };
@@ -294,6 +295,7 @@
   // Qué pasa con la verificación, según la familia del código de Turnstile (el mismo criterio que el sitio, app.js). Va en
   // su propia línea, bajo la verificación, para no borrar el error de un acceso anterior.
   const TS_LISTA = 'Verificación lista.';
+  const TS_FALTA = 'La verificación de seguridad todavía no termina. En cuanto diga «Verificación lista», pulsa «Entrar» otra vez.';
   const avisoTs = (kind, text) => { const p = $('[data-ts-msg]'); if (p) { p.className = `hint ${kind}`; p.textContent = text; } };
   const mensajeTs = (code) => {
     const f = Math.floor(Number(code) / 1000);
@@ -323,7 +325,11 @@
         // «flexible» mide como mínimo 300 px; en pantallas más angostas se usa el tamaño compacto.
         size: slot.clientWidth && slot.clientWidth < 300 ? 'compact' : 'flexible',
         'refresh-expired': 'auto', 'refresh-timeout': 'auto', retry: 'auto', 'response-field': false,
-        callback: (t) => { login.token = t; avisoTs('', TS_LISTA); },
+        callback: (t) => {
+          login.token = t; avisoTs('', TS_LISTA);
+          const m = $('[data-login-form] .msg');
+          if (m?.textContent === TS_FALTA) { m.className = 'msg'; m.textContent = ''; }
+        },
         'expired-callback': () => { login.token = ''; },
         'timeout-callback': () => { login.token = ''; avisoTs('', 'La verificación tardó demasiado. Vuelve a marcarla.'); },
         'before-interactive-callback': () => avisoTs('', 'Marca la casilla de verificación para poder entrar.'),
@@ -629,7 +635,7 @@
     sel.value = it.status;
     const smsg = el('p', { class: 'msg', role: 'status' });
     const save = el('button', { type: 'button', class: 'primary', text: 'Guardar estado', disabled: suppressed, 'data-focus': 'save', onclick: async () => {
-      save.disabled = true; smsg.textContent = '';
+      save.disabled = true; smsg.className = 'msg'; smsg.textContent = 'Guardando y avisando al Panel…';
       try {
         const r = await api('/api/admin/item/status', { method: 'POST', body: { type, ref, status: sel.value } });
         refresh();
@@ -744,11 +750,16 @@
         // datos que sólo dejaron de ser necesarios, que suprime el plazo de conservación (suprimirPorPlazo en src/admin.js).
         el('p', { class: 'empty', text: porPlazo
           ? `Los datos de este folio ya se suprimieron aquí por el plazo de conservación, que no toca el Panel. Si la persona pide la cancelación de sus datos (derechos ARCO), regístrala aquí: queda en la bitácora con su motivo y no se puede deshacer.${panelAviso || ' Este folio no llegó al Panel de MILLA: allá no hay nada que pedir.'}`
-          : `Úsalo sólo cuando la persona pida la cancelación de sus datos (derechos ARCO): queda registrada como cancelación ARCO y no se puede deshacer. Si los datos sólo dejaron de ser necesarios, no hace falta: los folios cerrados se suprimen solos 12 meses después de su última actividad.${panelAviso}` }),
+          : `Úsalo cuando la persona pida la cancelación de sus datos (derechos ARCO) o cuando mandó datos sensibles y no dio su consentimiento por escrito. Se borra todo el folio y no se puede deshacer; el motivo que escribas queda en la bitácora. Si los datos sólo dejaron de ser necesarios, no hace falta: los folios cerrados se suprimen solos 12 meses después de su última actividad.${panelAviso}` }),
         el('label', { for: 'detail-reason', text: 'Motivo' }), reason, go, pmsg,
       ]);
     }
 
+    // Al volver a pintar el mismo folio se conserva lo que la persona escribió y todavía no guarda.
+    const v = (id) => $(id, box)?.value || '';
+    const antes = box.dataset.ref === ref ? { nota: v('#detail-note'), motivo: v('#detail-reason'), estado: v('#detail-status') === box.dataset.estado ? '' : v('#detail-status') } : null;
+    const enNota = antes && document.activeElement?.id === 'detail-note' && notice?.where !== 'note';
+    box.dataset.ref = ref; box.dataset.estado = it.status;
     box.replaceChildren(...[
       el('p', { class: 'row' }, [el('span', { class: `badge s-${it.status}`, text: label(type, it.status) }), ' ', el('span', { text: ref })]),
       title,
@@ -765,6 +776,11 @@
       el('h3', { text: 'Historial' }),
       el('ul', { class: 'hist' }, data.history.map((h) => el('li', { text: `${dt(h.at)} · ${h.name || 'Sistema'} · ${h.action}${h.detail ? ' (' + h.detail + ')' : ''}` }))),
     ].filter(Boolean));
+    if (antes && !suppressed) {
+      if (notice?.where !== 'note') note.value = antes.nota;
+      if (notice?.focus !== 'save' && antes.estado) sel.value = antes.estado;
+      const motivo = $('#detail-reason', box); if (motivo) motivo.value = antes.motivo;
+    }
     // Lo que falta tras suprimir: lo que ya está en «Falta hacer a mano» no se repite en el aviso.
     let text = notice?.text || '';
     if (notice?.falta) {
@@ -778,7 +794,7 @@
     if (text) say(donde, notice.kind === 'err' ? 'err' : 'ok', text);
     if (notice?.where === 'privacy' && pmsg) privacy.open = true;
     const again = notice?.focus ? box.querySelector(`[data-focus="${notice.focus}"]`) : null;
-    (again && !again.disabled ? again : title).focus();
+    (enNota ? note : again && !again.disabled ? again : title).focus();
     announce(text || `Folio ${ref} abierto`);
   }
 
@@ -808,7 +824,7 @@
       }
       if (login.state === 'error') { showTsError('La verificación de seguridad no se pudo cargar. Usa «Reintentar» o recarga la página.'); return; }
       if (login.state === 'cargando') { say(m, 'err', 'Estamos preparando la verificación de seguridad. Intenta de nuevo en unos segundos.'); return; }
-      if (login.state === 'activo' && !login.token) { say(m, 'err', 'Completa la verificación de seguridad para entrar.'); return; }
+      if (login.state === 'activo' && !login.token) { say(m, 'err', TS_FALTA); return; }
       b.disabled = true; m.className = 'msg'; m.textContent = 'Verificando…';
       try {
         const pw = f.password.value;

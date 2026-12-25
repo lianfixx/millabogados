@@ -83,3 +83,5 @@ dialog .primary,dialog .secondary{margin-top:16px}
 .repedir{margin:0 0 18px}.repedir .empty{margin:0 0 8px}
 ul.manual{list-style:none;padding:0;margin:12px 0 0}ul.manual>li{border-top:1px solid var(--border);padding:12px 0}
 ul.manual .row{margin:0 0 6px;font-size:14px}ul.manual .actions{margin-top:4px}
+.login .hint a{color:var(--gold-dark);text-underline-offset:3px}
+@media (forced-colors:active){.tabs button{border-bottom-color:Canvas}.tabs button[aria-selected=true]{border-bottom-color:Highlight}.item[aria-current=true]{outline:3px solid Highlight;outline-offset:-3px}}

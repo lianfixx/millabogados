@@ -807,7 +807,7 @@ test('panel: una fila suprimida nunca se entrega; si ya estaba en el Panel se su
   assert.equal(entregas(panel).length, 1, 'el cron no envía la fila suprimida');
   const [sup] = supresiones(panel);
   assert.ok(sup.valida, 'firmada con el mismo secreto');
-  assert.deepEqual(sup.body, { folio: entregado.data.reference, motivo: 'Cancelación de datos personales (derecho ARCO) registrada en la bandeja del sitio.' });
+  assert.deepEqual(sup.body, { folio: entregado.data.reference, motivo: 'Supresión de datos personales registrada en la bandeja del sitio.' });
   assert.ok(!sup.body.motivo.includes('Persona Ficticia'), 'el motivo escrito en la bandeja no viaja al Panel');
   assert.equal(supresionRow('advisory_requests', entregado.data.reference).panel_supresion, 'hecho');
   // La bitácora guarda los dos resultados: el intento sin conexión y la confirmación del cron (la última).
@@ -962,6 +962,30 @@ test('panel: un folio que cambió antes de llegar al Panel avisa su estado al en
   assert.deepEqual(entregas(panel).map((x) => x.body.folio), [a.data.reference]);
   assert.deepEqual(estados(panel).map((x) => [x.body.folio, x.body.estado]), [[a.data.reference, 'confirmed']]);
   assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
+});
+
+test('panel: un fallo pasajero de D1 justo después de anotar la entrega no pierde el aviso de estado', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  conectarPanel(() => new Response('no', { status: 503 }));
+  const ctx = makeCtx();
+  const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
+  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  await ctx.settle();
+  await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'confirmed' } });
+  await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: b.data.reference, status: 'en_revision' } });
+  const panel = conectarPanel();
+  env.DB._fallar(/^SELECT suppressed_at, supresion_tipo, status FROM/, 2);
+  await reintentarPanel(env);
+  assert.equal(entregas(panel).length, 2, 'los dos folios llegan al Panel');
+  assert.equal(estados(panel).length, 0, 'la revisión posterior falló antes de avisar');
+  for (const [tabla, ref] of [['advisory_requests', a.data.reference], ['contact_messages', b.data.reference]]) {
+    assert.equal(estadoRow(tabla, ref).panel_estado, 'pendiente', 'el aviso quedó anotado con la entrega');
+  }
+  await reintentarEstadoPanel(env);
+  assert.deepEqual(estados(panel).map((x) => x.body.estado).sort(), ['confirmed', 'en_revision']);
+  assert.equal(estadoRow('advisory_requests', a.data.reference).panel_estado, 'hecho');
+  assert.equal(estadoRow('contact_messages', b.data.reference).panel_estado, 'hecho');
 });
 
 test('panel: un segundo cambio durante el aviso no se da por hecho con el resultado del primero', async () => {

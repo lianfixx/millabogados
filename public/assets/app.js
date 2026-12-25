@@ -319,9 +319,12 @@
       field?.classList.remove('is-active');
       setStatus(''); mark('sin aceptar');
     };
+    const compacta = () => Boolean(slot.clientWidth) && slot.clientWidth < 300;
     const mount = async () => {
       mounted = true;
       field?.classList.add('is-active');
+      // El recuadro compacto es más alto: se reserva su lugar para que el botón de enviar no se mueva al llegar.
+      field?.classList.toggle('es-compacta', compacta());
       mark('pendiente');
       setStatus('Preparando verificación de seguridad…');
       try {
@@ -334,19 +337,19 @@
           language: 'es',
           theme: 'dark',
           // «flexible» mide como mínimo 300 px; en pantallas más angostas se sale de la tarjeta.
-          size: slot.clientWidth && slot.clientWidth < 300 ? 'compact' : 'flexible',
+          size: compacta() ? 'compact' : 'flexible',
           'refresh-expired': 'auto',
           'refresh-timeout': 'auto',
           retry: 'auto',
           'response-field': false,
-          callback: (t) => { token = t; mark('lista'); setStatus(''); },
+          callback: (t) => { token = t; mark('lista'); setStatus(''); form.querySelector('.form-status [data-ts]')?.remove(); },
           'expired-callback': () => { token = ''; mark('pendiente'); setStatus('Renovando la verificación de seguridad…'); },
           'timeout-callback': () => { token = ''; mark('vencida'); setStatus(`La verificación tardó demasiado. Vuelve a marcarla; ${keep} conserva tus datos.`); },
           'error-callback': (code) => { token = ''; mark('error'); setStatus(turnstileMessage(code, keep)); },
           'unsupported-callback': () => { mark('error'); setStatus('Tu navegador no permite completar la verificación. Escríbenos por WhatsApp o al correo de la firma.'); },
           // Cuando Cloudflare pide marcar la casilla, se dice con palabras; al salir de ese paso, se espera el resultado.
           'before-interactive-callback': () => { mark('interactiva'); setStatus('Marca la casilla de verificación para continuar.'); },
-          'after-interactive-callback': () => { setStatus('Comprobando la verificación…'); },
+          'after-interactive-callback': () => { if (token) return; mark('pendiente'); setStatus('Comprobando la verificación…'); },
         });
         // El widget ya muestra su propio estado mientras verifica: la línea de abajo sólo habla si hace falta algo.
         if (!token) setStatus('');
@@ -386,6 +389,9 @@
     if (ts.state === 'activo' && !ts.token()) return 'Completa la verificación de seguridad. Tus datos permanecen guardados en esta pestaña.';
     return '';
   };
+
+  // Lo que falta de la verificación se marca (data-ts) para retirarlo en cuanto se complete, sin tocar otros avisos.
+  const showBlocked = (status, text) => { showStatus(status, 'error', text); if (status.firstElementChild) status.firstElementChild.dataset.ts = ''; };
 
   // ---------- Borradores en la pestaña ----------
   const SKIP = new Set(['sitio']);
@@ -543,7 +549,7 @@
       status.replaceChildren();
       await ts.settle();
       const blocked = turnstileBlock(ts);
-      if (blocked) { showStatus(status, 'error', blocked); submit.disabled = false; submit.firstChild.textContent = submitLabel; return; }
+      if (blocked) { showBlocked(status, blocked); submit.disabled = false; submit.firstChild.textContent = submitLabel; return; }
       const fd = new FormData(form);
       const isConsultation = fd.get('category') === 'Consulta inicial';
       submit.firstChild.textContent = 'Registrando mensaje…';
@@ -643,7 +649,7 @@
         field(el('label', { for: 'booking-context', text: 'Contexto' }), context, [contextHint]),
         // Aviso simplificado antes de la casilla (art. 16, fracción II): fracciones I a IV del art. 15 y dónde está el integral.
         el('p', { class: 'field-guidance privacy-short' }, [el('strong', { text: 'Aviso de privacidad simplificado.' }),
-          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tus datos de contacto y lo que nos cuentes para coordinar y confirmar tu cita. También guardamos cómo llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles. Cloudflare hace la verificación de seguridad y usa por su cuenta datos técnicos de tu conexión para detectar programas automatizados; al marcar la casilla aceptas esa transferencia y sólo entonces empieza la verificación. Si no estás de acuerdo, puedes escribirnos por WhatsApp, teléfono o correo. No usamos tus datos para publicidad. Para limitar su uso o ejercer tus derechos escribe a ',
+          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tus datos de contacto y lo que nos cuentes para revisar si podemos atender tu asunto, incluido si hay un conflicto de interés, y para coordinar y confirmar tu cita. También guardamos cómo llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles. Cloudflare hace la verificación de seguridad y usa por su cuenta datos técnicos de tu conexión para detectar programas automatizados; al marcar la casilla aceptas esa transferencia y sólo entonces empieza la verificación. Si no estás de acuerdo, puedes escribirnos por WhatsApp, teléfono o correo. No usamos tus datos para publicidad. Para limitar su uso o ejercer tus derechos escribe a ',
           el('a', { href: 'mailto:socios@millabogados.com', text: 'socios@millabogados.com' }), '. Consulta el ',
           el('a', { href: '/aviso-de-privacidad', text: 'aviso integral' }), '.']),
         el('label', { class: 'privacy-check' }, [el('input', { name: 'privacy', type: 'checkbox', required: true }),
@@ -730,6 +736,10 @@
       }
     };
 
+    // Llegada nueva a /#agenda (no una recarga ni «Atrás»).
+    const llegada = performance.getEntriesByType?.('navigation')[0]?.type;
+    const aLaAgenda = location.hash === '#agenda' && llegada !== 'reload' && llegada !== 'back_forward';
+    let primera = true;
     const load = async () => {
       state.abort?.abort();
       const ctrl = new AbortController();
@@ -749,6 +759,15 @@
           state.date = ''; state.time = ''; persist();
           showStatus(status, 'error', 'El día que habías elegido es inhábil; elige otro. Tus datos siguen guardados.');
         }
+        // Al abrir, si a este mes ya no le quedan días disponibles, se muestra el siguiente.
+        const sigue = utcNoon(state.month.getUTCFullYear(), state.month.getUTCMonth() + 1, 1);
+        if (primera && !state.date && sigue <= max && !Object.values(state.availability).some((h) => h.length)) {
+          primera = false; state.month = sigue;
+          await load();
+          if (aLaAgenda && !form.contains(document.activeElement)) focusDay();
+          return;
+        }
+        primera = false;
         // Sólo se descarta la hora si la fecha elegida está en el rango consultado (cambiar de mes no la borra).
         if (state.date && state.date >= start && state.date <= end && !(data.availability[state.date] || []).includes(state.time)) state.time = '';
       } catch (err) {
@@ -806,7 +825,8 @@
     });
     // Al llegar desde otra página, las imágenes y las fuentes de arriba todavía cambian la altura: se coloca al inicio, al
     // terminar la carga y con las fuentes listas, sin desplazamiento suave, y se deja en paz en cuanto la persona actúa.
-    if (location.hash === '#agenda') {
+    // Al recargar o volver con «Atrás», el navegador recupera la posición y no se toca.
+    if (aLaAgenda) {
       let touched = false;
       for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; }, { once: true, passive: true });
       const place = () => { if (touched) return; form.scrollIntoView({ block: 'start', behavior: 'instant' }); focusDay(); };
@@ -820,7 +840,10 @@
       (state.date ? timesRow : grid).before(pickHint);
       pickHint.textContent = text;
       const target = state.date ? timesRow.querySelector('button:not(:disabled)') || firstDay() : firstDay();
-      (state.date ? timesLabel : form).scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+      // Sólo se desplaza si lo que falta no está a la vista: en una pantalla amplia el botón y el aviso no se mueven.
+      const falta = (state.date ? timesRow : grid).getBoundingClientRect();
+      const top = Math.max(0, document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0);
+      if (falta.top < top || falta.bottom > innerHeight) (state.date ? timesLabel : form).scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
       target?.focus({ preventScroll: true });
     };
     // Igual que en el Buzón: el envío se registra antes de preparar Turnstile.
@@ -837,7 +860,7 @@
       status.replaceChildren();
       await ts.settle();
       const blocked = turnstileBlock(ts);
-      if (blocked) { showStatus(status, 'error', blocked); submit.disabled = false; submit.firstChild.textContent = 'Solicitar videollamada'; return; }
+      if (blocked) { showBlocked(status, blocked); submit.disabled = false; submit.firstChild.textContent = 'Solicitar videollamada'; return; }
       const fd = new FormData(form);
       submit.firstChild.textContent = 'Registrando solicitud…';
       try {

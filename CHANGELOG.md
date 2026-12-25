@@ -2,6 +2,30 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · tercera verificación: 36 hallazgos menores resueltos y una vía para publicar sin el Box
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Analiza, razona, audita de fondo realmente y revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta» y «continúa». Cuatro revisiones independientes de la versión d685506, cada una con un verificador que intentó refutar cada hallazgo.
+- Corrige, como entrada nueva, lo que la entrada de abajo dejó mal: el Aviso 4.4 (sin publicar) ponía a Simular entre los proveedores «con obligación de confidencialidad y sin poder usarla para fines propios», y sus términos públicos no lo dicen; `BACKEND_SPEC.md` decía que el límite del cuerpo son caracteres y son bytes; y el aviso de la hora que falta movía la página en pantallas grandes hasta esconder el botón.
+- Cambios:
+  - Agenda: sólo se desplaza si lo que falta no está a la vista; al recargar o volver con «Atrás» se respeta dónde estaba la persona; si al mes ya no le quedan días, abre en el siguiente.
+  - Verificación: el aviso rojo se quita al completarla, el envío espera mientras Cloudflare comprueba y en teléfonos angostos el botón ya no se mueve.
+  - Pantalla: portada legible con zoom de 400 %, selección visible en contraste alto y pie completo en la 404.
+  - Bandeja: guardar el estado conserva la nota a medio escribir; dice que está guardando; «Suprimir datos» explica también el caso de datos sensibles sin consentimiento.
+  - Panel: el aviso de estado queda anotado en la misma sentencia que la entrega, así un fallo pasajero de la base no lo pierde. El motivo que viaja al suprimir dice «Supresión de datos personales», porque no siempre es ARCO.
+  - Aviso 4.4 (sin publicar, misma versión): se quita Simular; una copia fuera de Cloudflare va cifrada y con su llave aparte; precisiones sobre la IP en errores internos y sobre los intentos de acceso. El aviso simplificado de la agenda dice también que se revisan conflictos de interés.
+  - Respaldos: la receta que guardaba la base legible en el Box se sustituye por una cifrada. `docs/OPERACION.md`: cómo reprogramar una cita, cerrar la cita después de la videollamada y avisar a la persona cuando termina una cancelación.
+  - Publicar sin el Box: pasos de Workers Builds en `docs/CLOUDFLARE.md`, ensayados en copias limpias sin publicar.
+  - `docs/PENDIENTES.md`: el Box se borra el 24-ene-2027 si sigue dormido; dónde va el domicilio; el posible bloqueo previo a la cancelación; tres frases más de plantilla para el visto bueno de Emi; la prueba de Issues.
+- Archivos: `src/worker.js`, `src/admin.js`, `public/` (Aviso, bandeja, `assets/app.js`, `bandeja.js`, `site.css`, `bandeja.css` y versión 20261225b en las páginas), `tests/worker.test.mjs`, `docs/`, `BACKEND_SPEC.md`, `CLAUDE_GUIDE.md`, este registro.
+- Verificación:
+  - `npm test` (Node 24.22.3) → aprobado (120/120, 1 nueva). `npm run check`, con arranque real en workerd → aprobado. `ia/test_guard.py` y `ia/verificar.py reglas --check` → aprobados.
+  - Navegador (Chromium con Playwright, API y Turnstile simulados) → aprobado: 83 comprobaciones anteriores y 44 nuevas; 27 de las nuevas fallan con la versión anterior. El contraste alto se revisó en capturas.
+  - No ejecutado: Safari real, Turnstile real, publicación.
+- Pendiente:
+  - (Emi) Conectar los dos Workers con GitHub en Cloudflare o recargar el Box, y lo que lista `docs/PENDIENTES.md`.
+  - (Claude) Aplicar la migración 0007, publicar `panel-milla` y después el sitio, y comprobar en línea.
+
 ## 2026-12-25 · segunda verificación: el Worker vuelve a arrancar, la verificación espera la aceptación y el estado viaja al Panel
 
 - Agente: Claude Code (sesión en la nube)
