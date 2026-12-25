@@ -9,7 +9,7 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
    con la parte del Panel de MILLA que recibe el estado de los folios, y la base ya está preparada (migración 0007). Dos
    vías:
    - **Sin costo, la recomendada:** conectar una vez los dos Workers con GitHub desde el panel de Cloudflare
-     (`docs/CLOUDFLARE.md` › «Publicar sin el Box»). Después, cada cambio probado se publica solo.
+     (`docs/CLOUDFLARE.md` › «Publicar con cada push»). Después, cada cambio probado se publica solo.
    - Recargar el Box, que tiene costo.
 
    **El Box, además, se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de

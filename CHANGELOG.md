@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · publicar también desde la nube, sin el Box y sin conectar GitHub
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Hazlo tú de manera perfecta», en respuesta a los pasos para conectar los dos Workers con GitHub y a la lista de lo que dependía de Emi.
+- Cambio: `npm run deploy:nube` publica el sitio con los archivos de `public/` dentro del propio Worker. Desde la nube no se podían subir aparte (error 401); el código del Worker sí. `tools/nube/empaquetar.mjs` arma la publicación sin cambiar `src/` ni `public/`, y `tools/nube/comparar.mjs` comprueba antes de publicar que todo responda igual que en la forma normal.
+- Archivos: `tools/nube/` (nuevo), `package.json`, `tests/worker.test.mjs`, `docs/CLOUDFLARE.md`, `docs/PENDIENTES.md`, `CLAUDE_GUIDE.md`, este registro.
+- Verificación (Node 24.22.3): comparación contra Workers Static Assets en workerd → aprobado, 213 peticiones a los 36 archivos y a direcciones poco comunes, sin diferencias. `npm test` → aprobado (123/123, 1 nueva). Chromium, en tamaño de Mac y de iPhone → aprobado: inicio, servicios, legales, bandeja y 404 cargan completos.
+- Pendiente: (Claude) Publicar `panel-milla` y después el sitio, y comprobar en línea.
+
 ## 2026-12-25 · cuarta verificación: la vía para publicar el Panel fallaba, y otros ajustes
 
 - Agente: Claude Code (sesión en la nube)

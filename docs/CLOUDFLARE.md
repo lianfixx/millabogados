@@ -83,7 +83,7 @@ Comprobar después: `/`, `/servicios/fiscal`, `/aviso-de-privacidad`, `/api/conf
 
 **URL de versión.** `wrangler.jsonc` lleva `"preview_urls": false`: cada versión subida tiene su propia URL `<prefijo>-millabogados.<subdominio>.workers.dev` que, encendida, sirve el código de esa versión y escribe en la misma D1 (versiones viejas sin Turnstile incluidas). Wrangler sólo cambia ese ajuste cuando está declarado, y apagarlo apaga todas las URL de versión a la vez (no se borran una por una). Tras publicar, comprobar con `npx wrangler versions list` que las URL de las versiones anteriores ya no sirven el sitio. No anotar los prefijos de versión en este repositorio: es público. También se puede apagar sin publicar en Workers & Pages › millabogados › Settings › Domains & Routes › Version URLs. Al conectar `millabogados.mx`, poner también `"workers_dev": false` (con el «sí» de Emi, porque cambia la URL pública).
 
-## Publicar sin el Box: Cloudflare compila desde GitHub (Workers Builds)
+## Publicar con cada push: Cloudflare compila desde GitHub (Workers Builds, opcional)
 
 Es la función oficial de Cloudflare para publicar un Worker desde su repositorio (Workers › CI/CD › Builds, consultada el 25-dic-2026). Se conecta una vez, desde el navegador, y no necesita el Box, una terminal ni copiar claves. Incluye 3 000 minutos de compilación al mes en Workers Free y 6 000 en Workers Paid; una publicación de estos proyectos tarda pocos minutos. Los comandos se ensayaron el 25/12/2026 en copias limpias, con `--dry-run` en lugar de publicar. Cloudflare instala con npm 10.9.2, que el sitio acepta y el Panel no: por eso `package.json` del Panel fija `packageManager`. Lo que no se puede ensayar sin conectar la cuenta es la publicación misma.
 
@@ -99,6 +99,22 @@ La conexión la hace Emi, porque autoriza a Cloudflare a leer los repositorios:
    - Build command: `npm test && npm run check`. Deploy command: `npx wrangler deploy`.
 3. En los dos, en Settings › Build › Branch control, dejar sin marcar «Enable Preview Builds»: los proyectos no tienen configuración de prueba (bloque `previews`), así que las compilaciones de otras ramas fallarían.
 4. Avisar a Claude, que hace el push que dispara la publicación y comprueba el resultado en línea.
+
+## Publicar desde una sesión en la nube de Claude
+
+Desde ahí `npx wrangler deploy` no puede: Cloudflare pide una credencial temporal para subir los archivos de `public/` y la conexión de la sesión la sustituye por la suya (error 401 en `/workers/assets/upload`). El código del Worker sí se puede subir, así que los archivos viajan dentro de él:
+
+```sh
+npm test && npm run check
+npm run deploy:nube -- --dry-run   # compara y arma, sin publicar
+npm run deploy:nube                # compara y publica
+```
+
+- `tools/nube/empaquetar.mjs` arma la publicación en `.wrangler/nube/` con el mismo `src/worker.js` y la misma configuración. No cambia nada del proyecto.
+- `tools/nube/comparar.mjs` levanta las dos formas en local y compara estado, encabezados y contenido de cada archivo y de direcciones poco comunes. Si algo difiere, no se publica.
+- Lo publicado así responde igual y los secretos, la base y el cron se conservan. Una publicación normal (`npm run deploy` o Workers Builds) lo reemplaza sin hacer nada más.
+- Volver a la versión anterior: Workers & Pages › `millabogados` › Deployments, o `npx wrangler rollback`.
+- El Panel tiene lo mismo: `npm run deploy:milla:nube` (`docs/DESPLIEGUE-CLOUDFLARE.md` de su repositorio).
 
 ## Respaldo y recuperación
 

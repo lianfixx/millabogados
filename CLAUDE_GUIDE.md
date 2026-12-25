@@ -153,7 +153,7 @@ documentación de Turnstile (son las que reconoce `TEST_SECRETS` en `src/worker.
 Publicar requiere autorización de Emi (`ia/REGLAS.md`) y, siempre, marcador de D1 y migraciones **antes** del código.
 Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actualizado.
 
-- **Vía recomendada, sin costo:** Cloudflare compila desde GitHub (`docs/CLOUDFLARE.md` › «Publicar sin el Box»). La
+- **Vía recomendada, sin costo:** Cloudflare compila desde GitHub (`docs/CLOUDFLARE.md` › «Publicar con cada push»). La
   conecta Emi una sola vez. **Desde que esté conectada, cada push a esa rama publica el sitio:** antes de subir, confirma
   que Emi autorizó ese cambio y que las migraciones ya están aplicadas. Para guardar trabajo sin publicar, usa otra rama.
 - **Alternativa con costo:** el Box «main», hoy sin saldo.

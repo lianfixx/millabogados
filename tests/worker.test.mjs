@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, randomBytes } from 'node:crypto';
 import * as moduloPrincipal from '../src/worker.js';
+import { crearEstaticos } from '../tools/nube/estaticos.js';
 import { AVISO_VERSION } from '../src/constantes.js';
 import worker, { bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel, reintentarEstadoPanel } from '../src/worker.js';
 import { hashPassword, cleanup, limiteConservacion, limpiarMotivo } from '../src/admin.js';
@@ -2722,4 +2723,29 @@ test('el módulo principal sólo exporta funciones u objetos: con un texto o un 
   for (const [nombre, valor] of Object.entries(moduloPrincipal)) {
     assert.ok(typeof valor === 'function' || (typeof valor === 'object' && valor !== null), `«${nombre}» no puede exportarse desde src/worker.js`);
   }
+});
+
+test('archivos dentro del Worker (publicación desde la nube): direcciones limpias, 404 propia, versión guardada y nada más', async () => {
+  const a = (datos, tipo = 'text/html') => ({ datos, tipo, etag: `v-${datos}` });
+  const { fetch: servir } = crearEstaticos({ '/index.html': a('inicio'), '/404.html': a('no está'), '/aviso.html': a('aviso'), '/s/fiscal.html': a('fiscal'), '/a.js': a('js', 'text/javascript') });
+  const pide = (ruta, init) => servir(`https://milla.prueba${ruta}`, init);
+  for (const [ruta, texto] of [['/', 'inicio'], ['/aviso', 'aviso'], ['/s/fiscal', 'fiscal'], ['/a.js?v=1', 'js']]) {
+    const r = await pide(ruta);
+    assert.equal(r.status, 200, ruta);
+    assert.equal(await r.text(), texto);
+  }
+  for (const [ruta, a2] of [['/index.html', '/'], ['/aviso.html?x=1', '/aviso?x=1'], ['/aviso/', '/aviso'], ['//aviso', '/aviso'], ['/s%2Ffiscal', '/s/fiscal']]) {
+    const r = await pide(ruta);
+    assert.equal(r.status, 307, ruta);
+    assert.equal(r.headers.get('location'), a2, ruta);
+  }
+  for (const ruta of ['/no', '/__proto__', '/constructor', '/toString', '/a.js/', '/A.JS']) {
+    const r = await pide(ruta);
+    assert.equal(r.status, 404, ruta);
+    assert.equal(await r.text(), 'no está');
+  }
+  assert.equal((await pide('/aviso', { headers: { 'if-none-match': 'W/"v-aviso"' } })).status, 304);
+  assert.equal((await pide('/aviso', { headers: { 'if-none-match': '"otra"' } })).status, 200);
+  assert.equal((await pide('/aviso', { method: 'POST' })).status, 405);
+  assert.equal(await (await pide('/aviso', { method: 'HEAD' })).text(), '');
 });
