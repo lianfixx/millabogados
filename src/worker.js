@@ -165,7 +165,13 @@ function assertSameOrigin(request, url) {
 // Las claves de prueba oficiales de Cloudflare responden con el dominio example.com y sin acción.
 const TEST_SECRETS = new Set(['1x0000000000000000000000000000000AA', '2x0000000000000000000000000000000AA', '3x0000000000000000000000000000000AA']);
 export async function verifyTurnstile(env, token, request, expectedAction) {
-  if (!env.TURNSTILE_SECRET) return { ok: true, skipped: true };
+  // Sin secreto ni clave pública (pruebas o wrangler dev) no hay verificación. Con la clave pública publicada y sin
+  // secreto, el formulario muestra el widget pero nadie revisaría el token: se rechaza y queda en los registros.
+  if (!env.TURNSTILE_SECRET) {
+    if (!env.TURNSTILE_SITE_KEY) return { ok: true, skipped: true };
+    console.error('turnstile_config', 'falta TURNSTILE_SECRET');
+    return { ok: false, unavailable: true };
+  }
   if (!token || typeof token !== 'string' || token.length > 2048) return { ok: false, codes: ['missing-input-response'] };
   const host = new URL(request.url).hostname;
   // Las claves de prueba sólo valen con la marca explícita TURNSTILE_TEST_MODE=1 (wrangler dev o pruebas); nunca en
@@ -260,6 +266,9 @@ const calEventId = (env, recipient) => {
 };
 const calConfigured = (env, recipient) => Boolean(env.CAL_API_KEY && calEventId(env, recipient));
 
+// Versiones de la API v2 de Cal.com que su documentación exige por ruta (consultada el 25-dic-2026): 2024-09-04 para
+// /v2/slots y 2026-02-25 para crear y cancelar reservas. Con otro valor, Cal.com responde con una versión anterior.
+export const CAL_BOOKINGS_VERSION = '2026-02-25';
 // Horarios libres según Cal.com, como { 'AAAA-MM-DD': Set('HH:MM') } en hora de Ciudad de México.
 export async function calFreeSlots(env, recipient, start, end) {
   const params = new URLSearchParams({ eventTypeId: String(calEventId(env, recipient)), start, end, timeZone: TZ });
@@ -282,7 +291,7 @@ async function calCancelBooking(env, uid, reason) {
   try {
     const res = await fetch(`https://api.cal.com/v2/bookings/${encodeURIComponent(uid)}/cancel`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': '2024-08-13', 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': CAL_BOOKINGS_VERSION, 'content-type': 'application/json' },
       body: JSON.stringify({ cancellationReason: reason }),
       signal: AbortSignal.timeout(8000),
     });
@@ -299,7 +308,7 @@ async function calCreateBooking(env, recipient, row) {
   try {
     const res = await fetch('https://api.cal.com/v2/bookings', {
       method: 'POST',
-      headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': '2024-08-13', 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${env.CAL_API_KEY}`, 'cal-api-version': CAL_BOOKINGS_VERSION, 'content-type': 'application/json' },
       body: JSON.stringify({
         eventTypeId: calEventId(env, recipient),
         start: slotToUtc(row.requestedDate, row.requestedTime),
@@ -713,6 +722,10 @@ export async function reintentarPanel(env, limite = PANEL_BATCH) {
   return resumen;
 }
 
+// Versión del Aviso de Privacidad publicada en /aviso-de-privacidad. Se guarda con cada folio (privacy_version) para
+// acreditar qué texto aceptó la persona. Si cambia el Aviso, cambiar aquí la versión en el mismo commit.
+export const AVISO_VERSION = '4.4';
+
 // ---------- Validación ----------
 // Canal por el que llegó la persona: sólo categorías fijas, nunca texto libre (ver Aviso de Privacidad, sección 02).
 const SOURCES = new Set(['Directo', 'Google', 'Instagram', 'LinkedIn', 'WhatsApp', 'TikTok', 'Referencia web', 'Otro']);
@@ -745,7 +758,8 @@ async function handleContact(request, env, url, ctx) {
   if (isConsultation && !MATTERS.includes(matter)) throw new HttpError(400, 'Elige la materia del asunto.');
   if (isConsultation && !common.thirdPartyDataDeclared) throw new HttpError(400, 'Confirma la declaración sobre datos de terceras personas.');
   const message = cleanText(body.message, 7000);
-  if (message.length < 80) throw new HttpError(400, 'Describe los hechos con al menos 80 caracteres para poder revisarlos.');
+  if (isConsultation && message.length < 80) throw new HttpError(400, 'Describe los hechos con al menos 80 caracteres para poder revisarlos.');
+  if (!isConsultation && message.length < 20) throw new HttpError(400, 'Escribe un mensaje de al menos 20 caracteres.');
 
   const ts = await verifyTurnstile(env, body.turnstileToken, request, 'contacto');
   if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
@@ -755,11 +769,11 @@ async function handleContact(request, env, url, ctx) {
   const createdAt = new Date().toISOString();
   const reference = await insertWithReference(env, 'FOLIO', (ref) => env.DB.prepare(
     `INSERT INTO contact_messages (reference, created_at, category, matter, name, email, phone, message, related_parties,
-      third_party_declared, privacy_accepted, source, ip_hash, status)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?11, ?12, 'nuevo'
+      third_party_declared, privacy_accepted, privacy_version, source, ip_hash, status)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?14, ?11, ?12, 'nuevo'
      WHERE ${dentroDelLimite('contact_messages', 12, 13)}`,
   ).bind(ref, createdAt, category, matter, common.name, common.email, common.phone, message, common.relatedParties,
-    common.thirdPartyDataDeclared ? 1 : 0, common.source, hash, unaHoraAntes()));
+    common.thirdPartyDataDeclared ? 1 : 0, common.source, hash, unaHoraAntes(), AVISO_VERSION));
   if (!reference) throw new HttpError(429, LIMITE_MSG);
   queuePanel(ctx, env, reference, 'buzon');
 
@@ -817,7 +831,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     throw new HttpError(400, 'Selecciona una fecha y un horario disponibles.');
   }
   if (isClosedDay(requestedDate)) {
-    throw new HttpError(400, 'Ese día es de descanso obligatorio por ley (artículo 74 de la Ley Federal del Trabajo). Elige otra fecha; tus datos permanecen guardados.');
+    throw new HttpError(400, 'Ese día es de descanso obligatorio y no damos citas. Elige otra fecha; tus datos permanecen guardados.');
   }
 
   const ts = await verifyTurnstile(env, body.turnstileToken, request, 'cita');
@@ -841,15 +855,15 @@ async function handleAdvisoryPost(request, env, url, ctx) {
       // Abogada Titular y la del Socio Director), si la conexión no pasó del límite por hora y si el correo no tiene
       // ya MAX_CITAS_VIGENTES citas vigentes. Todo en la misma sentencia, para que una ráfaga no se lo salte.
       `INSERT INTO advisory_requests (reference, created_at, recipient, topic, requested_date, requested_time, name, email, phone,
-        context, related_parties, third_party_declared, privacy_accepted, source, ip_hash, status)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?12, ?13, 'pending'
+        context, related_parties, third_party_declared, privacy_accepted, privacy_version, source, ip_hash, status)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?16, ?12, ?13, 'pending'
        WHERE NOT EXISTS (SELECT 1 FROM advisory_requests WHERE requested_date = ?5 AND requested_time = ?6
          AND status IN ('pending','confirmed') AND (recipient = ?3 OR recipient = 'ambos' OR ?3 = 'ambos'))
        AND ${dentroDelLimite('advisory_requests', 13, 14)}
        AND (SELECT COUNT(*) FROM advisory_requests WHERE email = ?8 AND status IN ('pending','confirmed')
          AND requested_date >= ?15) < ${MAX_CITAS_VIGENTES}`,
     ).bind(ref, createdAt, recipient, topic, requestedDate, requestedTime, common.name, common.email, common.phone,
-      context, common.relatedParties, common.source, hash, since, today));
+      context, common.relatedParties, common.source, hash, since, today, AVISO_VERSION));
   } catch (err) {
     if (/UNIQUE/i.test(String(err?.message || err))) throw new HttpError(409, OCUPADO);
     throw err;
@@ -885,7 +899,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     saludo(common.name), '',
     `Registramos tu solicitud de asesoría virtual con el folio ${reference}.`,
     `Horario propuesto: ${when}.`,
-    'El horario queda reservado provisionalmente. Te confirmaremos la cita y el enlace de videollamada a este correo.', '',
+    'El horario queda reservado provisionalmente. Te confirmaremos la cita y el enlace de videollamada por este correo o por WhatsApp, si nos diste tu número.', '',
     'Si necesitas cambiarla, responde a este correo citando tu folio.',
     'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado-cliente.', '',
     'MILLA ABOGADOS',
@@ -901,7 +915,8 @@ async function handleAdvisoryPost(request, env, url, ctx) {
 
 async function handleApi(request, env, url, ctx) {
   const { pathname } = url;
-  const method = request.method;
+  // HEAD se atiende como GET (el cuerpo se quita al responder); en admin cada ruta decide.
+  const method = request.method === 'HEAD' ? 'GET' : request.method;
   if (pathname.startsWith('/api/admin/')) return handleAdmin(request, env, url, await ipHash(request, env), { verifyTurnstile, calCancelBooking, suprimirEnPanel });
   if (pathname === '/api/config' && method === 'GET') {
     return json(200, { turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || '') : '' }, { 'cache-control': 'public, max-age=300' });
@@ -913,12 +928,14 @@ async function handleApi(request, env, url, ctx) {
   if (pathname === '/api/advisory') {
     if (method === 'GET') return handleAdvisoryGet(env, url);
     if (method === 'POST') return handleAdvisoryPost(request, env, url, ctx);
-    return json(405, { ok: false, message: 'Método no permitido.' }, { allow: 'GET, POST' });
+    return json(405, { ok: false, message: 'Método no permitido.' }, { allow: 'GET, HEAD, POST' });
   }
   return json(404, { ok: false, message: 'Recurso no encontrado.' });
 }
 
 // ---------- Cabeceras ----------
+// wrangler dev atiende en http://localhost: ahí no se redirige a https.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const CSP = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -965,6 +982,10 @@ export function withSecurityHeaders(response, url, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.protocol === 'http:' && !LOCAL_HOSTS.has(url.hostname)) {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
+    }
     if (env.SITE_HOST && url.hostname === `www.${env.SITE_HOST}`) {
       url.hostname = env.SITE_HOST;
       url.protocol = 'https:';
@@ -983,7 +1004,15 @@ export default {
       }
     } else {
       response = await env.ASSETS.fetch(request);
+      // /index.html, /servicios/fiscal.html o /servicios/fiscal/ llevan a la URL limpia: redirección permanente (301)
+      // en lugar del 307 de los assets, para que los buscadores consoliden una sola dirección.
+      const location = response.headers.get('location');
+      if (response.status === 307 && location && (request.method === 'GET' || request.method === 'HEAD')) {
+        const destino = new URL(location, url);
+        if (destino.origin === url.origin) return withSecurityHeaders(Response.redirect(destino.toString(), 301), url, env);
+      }
     }
+    if (request.method === 'HEAD' && response.body) response = new Response(null, response);
     return withSecurityHeaders(response, url, env);
   },
   // Cada hora (ver triggers.crons en wrangler.jsonc): limpieza de datos técnicos y supresión por plazo de conservación

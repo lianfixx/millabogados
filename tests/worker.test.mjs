@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, randomBytes } from 'node:crypto';
-import worker, { bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel } from '../src/worker.js';
+import worker, { AVISO_VERSION, bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel } from '../src/worker.js';
 import { hashPassword, cleanup, limiteConservacion, limpiarMotivo } from '../src/admin.js';
 
-const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql'];
+const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql'];
 const readMigration = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8');
 const MIGRATION = MIGRATION_FILES.map(readMigration).join('\n');
 
@@ -106,6 +106,7 @@ test('buzón: registra el mensaje con folio y lo guarda en D1', async () => {
   assert.equal(row.matter, 'Fiscal');
   assert.equal(row.ip_hash.length, 32);
   assert.notEqual(row.ip_hash, '203.0.113.7');
+  assert.equal(row.privacy_version, AVISO_VERSION, 'guarda la versión del Aviso aceptada');
 });
 
 test('buzón: rechaza campo trampa, mensaje corto, sin aviso de privacidad y categoría inventada', async () => {
@@ -227,6 +228,7 @@ test('agenda: con Cal.com usa sus horarios y crea la reserva en UTC', async () =
   const ok = await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '11:00', phone: '+52 55 1234 5678' }) });
   assert.equal(ok.res.status, 201);
   const booking = calls.find((c) => c.url === 'https://api.cal.com/v2/bookings');
+  assert.equal(booking.init.headers['cal-api-version'], '2026-02-25', 'versión que exige Cal.com para crear reservas');
   const sent = JSON.parse(booking.init.body);
   assert.equal(sent.start, new Date(`${d}T17:00:00Z`).toISOString(), '11:00 en CDMX es 17:00 UTC');
   assert.equal(sent.eventTypeId, 123);
@@ -562,6 +564,7 @@ test('bandeja: suprimir una cita cancela su reserva en Cal.com y dice qué falta
   const r = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, reason: 'Solicitud ARCO de cancelación' } });
   assert.equal(r.res.status, 200);
   assert.ok(calls.some((c) => c.url === 'https://api.cal.com/v2/bookings/bk_9/cancel'), 'canceló en Cal.com');
+  assert.equal(calls.find((c) => c.url === 'https://api.cal.com/v2/bookings/bk_9/cancel').init.headers['cal-api-version'], '2026-02-25');
   assert.ok(r.data.pendientes.some((t) => /correos/.test(t)), 'pide borrar los correos');
   const row = env.DB._db.prepare('SELECT cal_booking_uid FROM advisory_requests WHERE reference = ?').get(a.data.reference);
   assert.equal(row.cal_booking_uid, null);
@@ -608,6 +611,7 @@ test('agenda: rechaza días inhábiles y los devuelve en «closed» para el cale
   const r = await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-25' }) });
   assert.equal(r.res.status, 400);
   assert.match(r.data.message, /descanso obligatorio/);
+  assert.doesNotMatch(r.data.message, /Ley Federal del Trabajo/, 'al cliente no se le cita la ley');
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
   assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-28' }) })).res.status, 201);
   const empty = await call('/api/advisory?recipient=erika&start=2027-01-04&end=2027-01-08');
@@ -2489,4 +2493,77 @@ test('bandeja (textos): «Pedir otra vez al Panel» advierte de la papelera y lo
   }
   assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 0 } }), 'Supresión pedida. El Panel ya no conserva registros de este folio.');
   assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 1 } }), 'Supresión pedida. El Panel todavía conserva 1 registro porque sigue ligado a otros.');
+});
+
+// ---------- Auditoría de cumplimiento (25-dic-2026) ----------
+test('buzón: 80 caracteres en una consulta y 20 en los demás tipos de mensaje', async () => {
+  const breve = 'Quiero proponer una alianza con su firma.';
+  let r = await call('/api/contact', { method: 'POST', body: contact({ message: breve }) });
+  assert.equal(r.res.status, 400, 'una consulta necesita los hechos');
+  assert.match(r.data.message, /80 caracteres/);
+  r = await call('/api/contact', { method: 'POST', body: contact({ category: 'Alianza o asunto corporativo', message: breve }) });
+  assert.equal(r.res.status, 201);
+  r = await call('/api/contact', { method: 'POST', body: contact({ category: 'Sugerencia para la firma', message: 'Muy breve.' }) });
+  assert.equal(r.res.status, 400);
+  assert.match(r.data.message, /20 caracteres/);
+  const fila = env.DB._db.prepare('SELECT category, privacy_version FROM contact_messages').get();
+  assert.deepEqual({ ...fila }, { category: 'Alianza o asunto corporativo', privacy_version: AVISO_VERSION });
+});
+
+test('agenda: guarda la versión del Aviso aceptada y el acuse promete correo o WhatsApp', async () => {
+  const r = await call('/api/advisory', { method: 'POST', body: advisory() });
+  assert.equal(r.res.status, 201);
+  assert.equal(env.DB._db.prepare('SELECT privacy_version FROM advisory_requests').get().privacy_version, AVISO_VERSION);
+  const fuente = readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8');
+  assert.match(fuente, /por este correo o por WhatsApp/);
+});
+
+test('aviso: la versión que se guarda es la publicada en /aviso-de-privacidad', () => {
+  const aviso = readFileSync(new URL('../public/aviso-de-privacidad.html', import.meta.url), 'utf8');
+  assert.match(aviso, new RegExp(`Versión ${AVISO_VERSION.replace('.', '\\.')} ·`));
+});
+
+test('turnstile: con la clave pública publicada y sin secreto, los formularios se rechazan y queda en registros', async (t) => {
+  env.TURNSTILE_SITE_KEY = '0x4AAA';
+  const errores = t.mock.method(console, 'error', () => {});
+  let r = await call('/api/contact', { method: 'POST', body: contact() });
+  assert.equal(r.res.status, 503);
+  r = await call('/api/advisory', { method: 'POST', body: advisory() });
+  assert.equal(r.res.status, 503);
+  assert.ok(errores.mock.calls.some((c) => c.arguments[0] === 'turnstile_config'), 'el error queda en los registros (Issues)');
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM contact_messages').get().n, 0);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
+});
+
+test('HEAD: la API pública y las páginas responden sin cuerpo', async () => {
+  const head = (path) => worker.fetch(new Request(ORIGIN + path, { method: 'HEAD', headers: { origin: ORIGIN } }), env);
+  let res = await head('/api/config');
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '');
+  const { min } = bookingWindow();
+  res = await head(`/api/advisory?recipient=erika&start=${min}&end=${min}`);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '');
+  res = await head('/');
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '');
+  res = await head('/api/contact');
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.get('allow'), 'POST');
+});
+
+test('redirecciones: http pasa a https y las URL duplicadas usan 301', async () => {
+  let res = await worker.fetch(new Request('http://millabogados.mx/servicios/fiscal?x=1'), env);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://millabogados.mx/servicios/fiscal?x=1');
+  res = await worker.fetch(new Request('http://localhost:8787/'), env);
+  assert.equal(res.status, 200, 'wrangler dev sigue en http');
+  env.ASSETS = { fetch: async () => new Response(null, { status: 307, headers: { location: '/servicios/fiscal' } }) };
+  res = await worker.fetch(new Request(ORIGIN + '/servicios/fiscal.html'), env);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://millabogados.mx/servicios/fiscal');
+  assert.ok(res.headers.get('strict-transport-security'));
+  env.ASSETS = { fetch: async () => new Response(null, { status: 307, headers: { location: 'https://otro.example/' } }) };
+  res = await worker.fetch(new Request(ORIGIN + '/x.html'), env);
+  assert.equal(res.status, 307, 'no convierte redirecciones a otro dominio');
 });

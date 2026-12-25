@@ -1,5 +1,5 @@
 // MILLA ABOGADOS · comportamiento del sitio (sin dependencias).
-// Menú, navegación activa, encabezado de vidrio, barra móvil, revelado, Buzón Jurídico, agenda y Turnstile.
+// Menú, navegación activa, encabezado de vidrio, barra móvil, revelado, onda al clic, Buzón Jurídico, agenda y Turnstile.
 (() => {
   'use strict';
 
@@ -25,6 +25,14 @@
     }
     for (const child of [].concat(children)) if (child != null) node.append(child);
     return node;
+  };
+
+  // Secciones oscuras: las que tienen fondo azul marino (servicios, contacto, pie y la portada corporativa).
+  const isDarkBg = (node) => {
+    const m = getComputedStyle(node).backgroundColor.match(/\d+(\.\d+)?/g);
+    if (!m || (m[3] !== undefined && Number(m[3]) < 0.5)) return false;
+    const [r, g, b] = m.map(Number);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
   };
 
   // ---------- Menú móvil ----------
@@ -57,19 +65,22 @@
   }
 
   // ---------- Sección activa en la navegación ----------
+  // Sólo cuentan los enlaces a secciones de esta misma página: en los Términos, «#contacto» es su sección 06 y no la
+  // del inicio. En una página de servicio se marca «Servicios»; en una sección que no está en el menú, ninguno.
   function initActiveSection() {
     const links = [...document.querySelectorAll('.desktop-nav a')];
-    const sections = links
-      .map((a) => document.getElementById((a.getAttribute('href') || '').split('#')[1] || ''))
-      .filter(Boolean);
-    if (!sections.length || !('IntersectionObserver' in window)) return;
+    const here = location.pathname.replace(/index\.html$/, '');
+    if (here.startsWith('/servicios/')) { links.find((a) => a.hash === '#servicios')?.classList.add('active'); return; }
+    const byId = new Map(links.filter((a) => a.hash && new URL(a.href).pathname === here).map((a) => [a.hash.slice(1), a]));
+    if (!byId.size || !('IntersectionObserver' in window)) return;
     const io = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        for (const a of links) a.classList.toggle('active', a.getAttribute('href').endsWith('#' + entry.target.id));
+        const current = byId.get(entry.target.id);
+        for (const a of links) a.classList.toggle('active', a === current);
       }
     }, { rootMargin: '-40% 0px -55% 0px' });
-    sections.forEach((s) => io.observe(s));
+    document.querySelectorAll('main > section[id]').forEach((sec) => io.observe(sec));
   }
 
   // ---------- Detalles decorativos (solo con puntero fino y sin movimiento reducido) ----------
@@ -126,15 +137,15 @@
     };
     addEventListener('scroll', onScroll, { passive: true });
     onScroll();
-    // Secciones oscuras: las que tienen fondo azul marino (servicios, contacto, pie y la portada corporativa).
-    const isDark = (node) => {
-      const m = getComputedStyle(node).backgroundColor.match(/\d+(\.\d+)?/g);
-      if (!m || (m[3] !== undefined && Number(m[3]) < 0.5)) return false;
-      const [r, g, b] = m.map(Number);
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
-    };
-    const dark = [...document.querySelectorAll('main > section, .site-footer')].filter(isDark);
-    if (!dark.length || !('IntersectionObserver' in window)) return;
+    if (!('IntersectionObserver' in window)) return;
+    // Sobre la agenda, el vidrio dejaba ver dos tonos (calendario claro y formulario azul marino): ahí va casi opaco.
+    const agenda = document.querySelector('#asesoria-virtual');
+    if (agenda) {
+      new IntersectionObserver((entries) => { for (const e of entries) header.classList.toggle('is-solid', e.isIntersecting); },
+        { rootMargin: '0px 0px -94% 0px' }).observe(agenda);
+    }
+    const dark = [...document.querySelectorAll('main > section, .site-footer')].filter(isDarkBg);
+    if (!dark.length) return;
     // El logotipo claro se descarga después de la carga, solo en páginas con secciones oscuras.
     const ready = () => header.classList.add('glass-ready');
     if (document.readyState === 'complete') ready(); else addEventListener('load', ready, { once: true });
@@ -159,6 +170,31 @@
       bar.classList.toggle('is-visible', visible.size === 0);
     }, { rootMargin: '0px 0px -12% 0px' });
     blockers.forEach((b) => io.observe(b));
+    const dark = [...document.querySelectorAll('main > section')].filter(isDarkBg);
+    const under = new Set();
+    const below = new IntersectionObserver((entries) => {
+      for (const e of entries) { if (e.isIntersecting) under.add(e.target); else under.delete(e.target); }
+      bar.classList.toggle('is-dark', under.size > 0);
+    }, { rootMargin: '-94% 0px 0px 0px' });
+    dark.forEach((d) => below.observe(d));
+  }
+
+  // ---------- Onda al hacer clic en los botones (también en pantallas táctiles; nunca con movimiento reducido) ----------
+  function initRipple() {
+    if (reducedMotion) return;
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest?.('.button, .inbox-submit, .booking-submit, .mobile-action-bar a');
+      if (!target || target.disabled) return;
+      const r = target.getBoundingClientRect();
+      const size = Math.max(r.width, r.height);
+      // Con teclado (Enter o espacio) el clic no trae coordenadas: la onda sale del centro.
+      const x = e.detail === 0 ? r.width / 2 : e.clientX - r.left;
+      const y = e.detail === 0 ? r.height / 2 : e.clientY - r.top;
+      const ripple = el('span', { class: 'ripple', 'aria-hidden': 'true' });
+      ripple.style.cssText = `width:${size}px;height:${size}px;left:${x - size / 2}px;top:${y - size / 2}px`;
+      target.append(ripple);
+      setTimeout(() => ripple.remove(), 650);
+    });
   }
 
   // ---------- Revelado al hacer scroll (nunca oculta lo que ya está en pantalla) ----------
@@ -280,7 +316,12 @@
           'timeout-callback': () => { token = ''; mark('vencida'); setStatus(`La verificación tardó demasiado. Vuelve a marcarla; ${keep} conserva tus datos.`); },
           'error-callback': (code) => { token = ''; mark('error'); setStatus(turnstileMessage(code, keep)); },
           'unsupported-callback': () => { mark('error'); setStatus('Tu navegador no permite completar la verificación. Escríbenos por WhatsApp o al correo de la firma.'); },
+          // Cuando Cloudflare pide marcar la casilla, se dice con palabras; al salir de ese paso, se espera el resultado.
+          'before-interactive-callback': () => { setStatus('Marca la casilla de verificación para continuar.'); },
+          'after-interactive-callback': () => { setStatus('Comprobando la verificación…'); },
         });
+        // El widget ya muestra su propio estado mientras verifica: la línea de abajo sólo habla si hace falta algo.
+        if (!token) setStatus('');
         ctl.reset = () => { token = ''; mark('pendiente'); if (window.turnstile && widgetId !== undefined) window.turnstile.reset(widgetId); };
       } catch {
         mark('error');
@@ -378,9 +419,22 @@
     return data;
   }
 
-  // Explica el primer campo que falta o no cumple, en lugar de un mensaje genérico (la burbuja del navegador es efímera).
-  const invalidMessage = (form) => {
-    const f = [...form.elements].find((x) => x.willValidate && !x.validity.valid);
+  // Primero los campos por escribir o elegir y después las casillas: así el primer aviso no es una casilla a mitad del
+  // formulario cuando todavía faltan el nombre o el mensaje.
+  const firstInvalid = (form) => {
+    const bad = [...form.elements].filter((x) => x.willValidate && !x.validity.valid);
+    return bad.find((x) => x.type !== 'checkbox') || bad[0] || null;
+  };
+  // Señala el campo (burbuja del navegador y foco) y devuelve su explicación; vacío si todo está completo.
+  const checkForm = (form) => {
+    const f = firstInvalid(form);
+    if (!f) return '';
+    f.reportValidity();
+    f.focus();
+    return invalidMessage(f);
+  };
+  // Explica el campo que falta o no cumple, en lugar de un mensaje genérico (la burbuja del navegador es efímera).
+  const invalidMessage = (f) => {
     if (!f) return 'Revisa los campos obligatorios.';
     const name = (f.labels?.[0]?.textContent || '').trim();
     const field = name ? `el campo «${name}»` : 'el campo marcado';
@@ -397,6 +451,13 @@
     return `Revisa ${field}.`;
   };
 
+  // «Mínimo N caracteres · llevas M.» debajo del campo; se actualiza al escribir.
+  const counter = (field, hint) => {
+    const sync = () => { if (field && hint) hint.textContent = field.value.length ? `Mínimo ${field.minLength} caracteres · llevas ${field.value.length}.` : `Mínimo ${field.minLength} caracteres.`; };
+    field?.addEventListener('input', sync);
+    return sync;
+  };
+
   // ---------- Buzón Jurídico ----------
   function initContactForm() {
     const form = document.querySelector('[data-contact-form]');
@@ -406,12 +467,28 @@
     const consultationOnly = [form.querySelector('#inbox-parties')?.closest('.field-group'), form.querySelector('.consultation-matter')].filter(Boolean);
     const thirdParty = form.elements.namedItem('thirdPartyDataDeclared');
     const matter = form.elements.namedItem('matter');
+    const message = form.elements.namedItem('message');
+    const guidance = form.querySelector('.consultation-guidance');
+    const syncCount = counter(message, form.querySelector('#inbox-message-hint'));
+    // Ejemplo del campo según el tipo de mensaje; la guía de hechos y los 80 caracteres son sólo para una consulta.
+    const EXAMPLES = {
+      'Consulta inicial': message?.placeholder || '',
+      'Sugerencia para la firma': 'Cuéntanos qué podríamos hacer mejor.',
+      'Seguimiento de atención': 'Indica tu folio y lo que necesitas saber.',
+      'Alianza o asunto corporativo': 'Describe la propuesta, la organización y el objetivo.',
+    };
     const syncCategory = () => {
       const isConsultation = !category || category.value === 'Consulta inicial';
       consultationOnly.forEach((g) => { g.hidden = !isConsultation; });
       if (thirdParty) thirdParty.required = isConsultation;
       // La materia no viene preseleccionada: en una consulta hay que elegirla.
       if (matter) matter.required = isConsultation;
+      if (guidance) guidance.hidden = !isConsultation;
+      if (message) {
+        message.minLength = isConsultation ? 80 : 20;
+        message.placeholder = EXAMPLES[category?.value] ?? EXAMPLES['Consulta inicial'];
+      }
+      syncCount();
     };
     applyDraft(form, readDraft(KEY));
     syncCategory();
@@ -430,10 +507,8 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       saveDraft(KEY, form);
-      if (!form.reportValidity()) {
-        showStatus(status, 'error', invalidMessage(form));
-        return;
-      }
+      const invalid = checkForm(form);
+      if (invalid) { showStatus(status, 'error', invalid); return; }
       const blocked = turnstileBlock(ts);
       if (blocked) { showStatus(status, 'error', blocked); return; }
       const fd = new FormData(form);
@@ -505,20 +580,23 @@
     ]);
     const context = el('textarea', { id: 'booking-context', name: 'context', rows: 5, minlength: 20, maxlength: 5000, required: true, 'aria-describedby': 'booking-context-hint' });
     const status = el('div', { class: 'form-status', 'aria-live': 'polite' });
-    const submit = el('button', { class: 'booking-submit', type: 'submit' }, ['Solicitar videollamada', el('span', { 'aria-hidden': 'true', text: '→' })]);
+    const submit = el('button', { class: 'booking-submit', type: 'submit' }, ['Solicitar videollamada', el('span', { 'aria-hidden': 'true', text: '↗' })]);
+    const contextHint = el('p', { class: 'field-guidance', id: 'booking-context-hint', text: 'Mínimo 20 caracteres.' });
+    const syncContextCount = counter(context, contextHint);
     const field = (label, control, extra = []) => el('div', { class: 'field-group' }, [label, control, ...extra]);
 
-    const form = el('form', { class: 'advisory-booking', method: 'post', novalidate: true }, [
+    // id="agenda": destino de «Agendar consulta» (lo hereda del marcador que reemplaza).
+    const form = el('form', { class: 'advisory-booking', id: 'agenda', method: 'post', novalidate: true }, [
       el('div', { class: 'booking-calendar' }, [
         el('div', { class: 'calendar-toolbar' }, [prev, monthLabel, next]),
         grid,
-        el('div', { class: 'booking-times', 'aria-label': 'Horarios propuestos' }, [timesLabel, timesRow]),
+        el('div', { class: 'booking-times', role: 'group', 'aria-label': 'Horarios propuestos' }, [timesLabel, timesRow]),
       ]),
       el('div', { class: 'booking-details' }, [
         field(el('label', { for: 'booking-recipient', text: 'Atención solicitada' }), recipient),
         field(el('label', { for: 'booking-parties', text: 'Personas o empresas relacionadas' }),
           el('textarea', { id: 'booking-parties', name: 'relatedParties', rows: 2, maxlength: 1500, placeholder: 'Contrapartes, empresas o personas vinculadas; separa cada nombre con una coma.' }),
-          [el('p', { class: 'field-guidance', text: 'Se utiliza únicamente para una revisión preliminar de posibles conflictos de interés.' }),
+          [el('p', { class: 'field-guidance', text: 'Lo usamos para revisar posibles conflictos de interés y entender tu solicitud.' }),
             el('label', { class: 'privacy-check' }, [el('input', { name: 'thirdPartyDataDeclared', type: 'checkbox', required: true }),
               el('span', { text: 'Si incluyo datos de terceras personas, declaro que cuento con una base legítima para comunicarlos y que comparto sólo lo necesario.' })])]),
         field(topicLabel, topic),
@@ -528,16 +606,18 @@
         ]),
         field(el('label', { for: 'booking-phone', text: 'Teléfono / WhatsApp' }), el('input', { id: 'booking-phone', name: 'phone', type: 'tel', autocomplete: 'tel', maxlength: 40 })),
         el('div', { class: 'field-group honeypot-field', hidden: true, 'aria-hidden': 'true' }, [el('label', { for: 'booking-sitio', text: 'Deja este campo vacío' }), el('input', { id: 'booking-sitio', name: 'sitio', type: 'text', tabindex: -1, autocomplete: 'off' })]),
-        field(el('label', { for: 'booking-context', text: 'Contexto' }), context, [el('p', { class: 'field-guidance', id: 'booking-context-hint', text: 'Mínimo 20 caracteres.' })]),
+        field(el('label', { for: 'booking-context', text: 'Contexto' }), context, [contextHint]),
+        // Aviso simplificado antes de la casilla (art. 16, fracción II): fracciones I a IV del art. 15 y dónde está el integral.
+        el('p', { class: 'field-guidance privacy-short' }, [el('strong', { text: 'Aviso de privacidad simplificado.' }),
+          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tus datos de contacto y lo que nos cuentes para coordinar y confirmar tu cita. También guardamos cómo llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles. Cloudflare hace la verificación de seguridad y usa por su cuenta datos técnicos de tu conexión para detectar programas automatizados; al solicitar la cita aceptas esa transferencia, y si no estás de acuerdo puedes escribirnos por WhatsApp, teléfono o correo. No usamos tus datos para publicidad. Para limitar su uso o ejercer tus derechos escribe a ',
+          el('a', { href: 'mailto:socios@millabogados.com', text: 'socios@millabogados.com' }), '. Consulta el ',
+          el('a', { href: '/aviso-de-privacidad', text: 'aviso integral' }), '.']),
         el('label', { class: 'privacy-check' }, [el('input', { name: 'privacy', type: 'checkbox', required: true }),
           el('span', {}, ['He leído el ', el('a', { href: '/aviso-de-privacidad', text: 'Aviso de Privacidad' }), ' y autorizo el uso de estos datos, incluidos los patrimoniales o financieros que yo incluya en el contexto, para coordinar y responder esta solicitud.'])]),
-        el('p', { class: 'field-guidance privacy-short' }, [el('strong', { text: 'Aviso de privacidad simplificado.' }),
-          ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Usamos tu nombre, tus datos de contacto y la información que compartes para coordinar y responder tu solicitud de cita; también guardamos el canal por el que llegaste al sitio y, hasta por 24 horas, una huella seudonimizada de tu conexión para evitar abusos. Estas finalidades requieren tu consentimiento; cumplir obligaciones legales y administrar el servicio una vez formalizado no lo requieren. No pedimos datos sensibles: por favor no los incluyas. La verificación de seguridad la hace Cloudflare, que además usa por su cuenta datos técnicos de tu navegador y de tu conexión para mejorar la detección de programas automatizados. No usamos tus datos para publicidad y, salvo lo anterior y los casos que permite la ley, no los transferimos sin tu consentimiento. Cuando tu folio se cierra, suprimimos tus datos personales de los registros del sitio 12 meses después de su última actividad; en el sistema interno de la firma se conservan sólo mientras los necesitemos para tu asunto o por obligación legal. Puedes limitar su uso o ejercer tus derechos escribiendo a socios@millabogados.com. Consulta el ',
-          el('a', { href: '/aviso-de-privacidad', text: 'aviso integral' }), '.']),
         el('div', { class: 'turnstile-field' }, [el('div', { 'data-turnstile': true }), el('p', { text: 'Verificación segura para proteger este canal contra envíos automatizados.' })]),
         submit,
         status,
-        el('p', { class: 'booking-note', text: 'Tu solicitud se registra con un folio y el horario queda apartado de forma provisional. Te confirmamos la cita y el enlace por correo o WhatsApp. Contacto jurídico: juridicoerikamilla@millabogados.com.' }),
+        el('p', { class: 'booking-note', text: 'Tu solicitud se registra con un folio y el horario queda apartado de forma provisional. Te confirmamos la cita y el enlace por correo o WhatsApp. Pedir la cita no crea por sí mismo una relación abogado-cliente.' }),
         el('p', { class: 'booking-note urgent-note' }, ['Si tienes un plazo por vencer o una audiencia próxima, no esperes a la videollamada: ',
           el('a', { href: 'tel:+525561490498', text: 'llámanos' }), ' o escríbenos por ',
           el('a', { href: 'https://wa.me/525561490498', target: '_blank', rel: 'noreferrer', text: 'WhatsApp' }), '. Esta solicitud no garantiza atención inmediata.']),
@@ -650,6 +730,7 @@
 
     host.replaceWith(form);
     applyDraft(form, draft);
+    syncContextCount();
     recipient.value = state.recipient;
     renderTopics(draft?.extra?.topic);
     if (state.date) {
@@ -659,13 +740,24 @@
       else { state.date = ''; state.time = ''; }
     }
     load();
+    // «Agendar consulta» trae a la agenda: el foco pasa al día elegido o al primero disponible, para escoger fecha de
+    // inmediato (con ratón no se dibuja el contorno; con teclado sí).
+    const focusDay = () => (grid.querySelector('button[aria-pressed="true"]:not(:disabled)') || grid.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.('a[href$="#agenda"]');
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (new URL(a.href, location.href).pathname !== location.pathname) return;
+      setTimeout(focusDay, 0);
+    });
+    if (location.hash === '#agenda') requestAnimationFrame(() => { form.scrollIntoView({ block: 'start' }); focusDay(); });
     // Igual que en el Buzón: el envío se registra antes de preparar Turnstile.
     let ts = { state: 'error', token: () => '', reset: () => {} };
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       persist();
-      if (!form.reportValidity()) { showStatus(status, 'error', invalidMessage(form)); return; }
+      const invalid = checkForm(form);
+      if (invalid) { showStatus(status, 'error', invalid); return; }
       if (!state.date || !state.time) { showStatus(status, 'error', 'Selecciona una fecha y un horario disponibles. Tus datos permanecen guardados.'); return; }
       const blocked = turnstileBlock(ts);
       if (blocked) { showStatus(status, 'error', blocked); return; }
@@ -684,7 +776,7 @@
         showStatus(status, 'success', ['Registramos tu solicitud con el folio ', el('strong', { text: data.reference }),
           '. Apartamos el horario de forma provisional; te confirmamos la cita y el enlace por correo o WhatsApp.',
           data.delivery?.email === 'sent' ? ' El acuse ya está en tu correo.' : '']);
-        form.reset(); clearDraft(KEY);
+        form.reset(); clearDraft(KEY); syncContextCount();
         state.date = ''; state.time = ''; state.recipient = 'erika'; recipient.value = 'erika'; renderTopics();
         load();
       } catch (err) {
@@ -701,7 +793,7 @@
 
   // Cada parte arranca por separado: si una falla en un navegador antiguo, las demás (agenda incluida) siguen funcionando.
   const start = () => {
-    for (const init of [initMenu, initActiveSection, initHeaderGlass, initActionBar, initReveal, initFlourishes, initContactForm, initBooking]) {
+    for (const init of [initMenu, initActiveSection, initHeaderGlass, initActionBar, initReveal, initFlourishes, initRipple, initContactForm, initBooking]) {
       try { init(); } catch (err) { console.error(err); }
     }
   };

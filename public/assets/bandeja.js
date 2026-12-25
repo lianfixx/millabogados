@@ -775,7 +775,11 @@
     $('[data-login-form]').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.currentTarget; const m = $('.msg', f); const b = $('button[type=submit]', f);
-      if (!f.reportValidity()) return;
+      if (!f.reportValidity()) {
+        // La burbuja del navegador dura poco: el mensaje queda escrito debajo del botón.
+        say(m, 'err', !f.email.value.trim() ? 'Escribe tu correo para entrar.' : !f.email.validity.valid ? 'Revisa el correo: parece incompleto o mal escrito.' : 'Escribe tu contraseña para entrar.');
+        return;
+      }
       if (login.state === 'error') { showTsError('La verificación de seguridad no se pudo cargar. Usa «Reintentar» o recarga la página.'); return; }
       if (login.state === 'cargando') { say(m, 'err', 'Estamos preparando la verificación de seguridad. Intenta de nuevo en unos segundos.'); return; }
       if (login.state === 'activo' && !login.token) { say(m, 'err', 'Completa la verificación de seguridad para entrar.'); return; }

@@ -1,6 +1,6 @@
 # MILLA ABOGADOS
 
-> Firma jurídica boutique en Ciudad de México y Estado de México. Sitio en línea hoy: [millabogados.com](https://millabogados.com). Dominio nuevo previsto: **millabogados.mx**.
+> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en `millabogados.milla-abogados.workers.dev` (sin indexar); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
 
 Repositorio completo del sitio web, preparado para que cualquier IA o persona retome el trabajo. Lee primero [`CLAUDE_GUIDE.md`](CLAUDE_GUIDE.md) y [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 
@@ -17,9 +17,11 @@ npm test
 
 - `public/`: el sitio (inicio, servicios, aviso de privacidad, términos), con el mismo estilo y estructura que la versión en línea.
 - `src/worker.js`: Worker de Cloudflare con el Buzón Jurídico, la agenda de asesoría virtual, Turnstile y cabeceras de seguridad.
-- `migrations/`: base de datos D1 de consultas y solicitudes de cita.
-- `tests/`: pruebas del Worker.
-- `docs/CLOUDFLARE.md`: variables, secretos, publicación y conexión del dominio.
+- `src/admin.js` y `public/bandeja.html`: bandeja privada de consultas y citas, conservación, supresión y entrega al Panel de MILLA.
+- `migrations/`: base de datos D1.
+- `tests/`: pruebas del Worker (115).
+- `docs/CLOUDFLARE.md`: variables, secretos, publicación, respaldo y conexión del dominio.
+- `docs/OPERACION.md`, `docs/CALCOM.md`, `docs/PENDIENTES.md`: día a día, Cal.com paso a paso y lo que falta.
 
 ## Diseño
 
@@ -27,7 +29,7 @@ npm test
 |---|---|
 | Tipografía | Cormorant Garamond (títulos) + Manrope (texto), servidas desde el propio sitio |
 | Paleta | Marfil `#f6f2e9`, azul marino `#1f2a37`, dorado `#d4a63a` y dorado oscuro `#8d621d` (texto sobre fondo claro, contraste 4.5:1 o más) |
-| Movimiento | Entrada del hero y escultura «Equilibrio 01»; se desactiva con movimiento reducido |
+| Movimiento | Escultura «Equilibrio 01», vidrio, brillo que sigue al cursor, onda al clic, parallax y entradas suaves; se desactiva con movimiento reducido |
 | Accesibilidad | Enlace «Saltar al contenido», foco visible, teclado, menú con Escape, contraste revisado con axe |
 
 ## Seguridad

@@ -15,13 +15,16 @@
 :focus-visible{outline:2px solid var(--gold-dark);outline-offset:3px}
 .legal-inbox :focus-visible,.booking-details :focus-visible,.site-footer :focus-visible{outline-color:var(--gold)}
 html{scrollbar-color:var(--gold-dark) var(--ivory)}
-.button,.inbox-submit,.booking-submit{position:relative;overflow:hidden}
+.button,.inbox-submit,.booking-submit,.mobile-action-bar a{position:relative;overflow:hidden}
+/* Onda al hacer clic (adorno original del sitio; app.js la crea en cada clic) */
+.ripple{position:absolute;border-radius:50%;background:#e7c66f66;transform:scale(0);animation:milla-ripple .6s linear;pointer-events:none}
+@keyframes milla-ripple{to{transform:scale(2.6);opacity:0}}
 .cursor-glow{position:fixed;top:0;left:0;z-index:5;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,#e7c66f14,transparent 70%);pointer-events:none;opacity:0;transition:opacity .4s}
 .not-found{min-height:70vh;display:grid;place-content:center;gap:18px;padding:140px clamp(28px,6vw,96px) 80px;text-align:left;max-width:860px;margin:0 auto}
 .not-found h1{font-family:var(--serif);font-weight:400;font-size:clamp(44px,7vw,84px);line-height:1;margin:0;color:var(--navy)}
 .not-found p{color:var(--navy-soft);font-size:16px;line-height:1.7;margin:0}
 .not-found div{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px}
-@media (prefers-reduced-motion:reduce){.cursor-glow{display:none}}
+@media (prefers-reduced-motion:reduce){.ripple,.cursor-glow{display:none}}
 
 /* ===== Ajustes de diseño y legibilidad (22-dic-2026) ===== */
 :root{--header-h:90px}
@@ -68,12 +71,12 @@ html.js-reveal .scroll-reveal.is-visible{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){html.js-reveal .scroll-reveal{opacity:1;transform:none;transition:none}}
 @media print{html.js-reveal .scroll-reveal{opacity:1;transform:none}}
 
-/* Brillo dorado en las acciones principales (sustituye al ripple) */
-.button-primary,.button-gold,.inbox-submit,.booking-submit,.mobile-action-bar .bar-primary{position:relative;overflow:hidden;isolation:isolate}
-.button-primary:after,.button-gold:after,.inbox-submit:after,.booking-submit:after,.mobile-action-bar .bar-primary:after{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;background:linear-gradient(105deg,#0000 32%,#e7c66f2e 44%,#fff3cc66 50%,#e7c66f2e 56%,#0000 68%);transform:translateX(-110%)}
+/* Brillo dorado al pasar el puntero por las acciones principales (convive con la onda al clic) */
+.button-primary,.button-gold,.inbox-submit,.booking-submit{position:relative;overflow:hidden;isolation:isolate}
+.button-primary:after,.button-gold:after,.inbox-submit:after,.booking-submit:after{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;background:linear-gradient(105deg,#0000 32%,#e7c66f2e 44%,#fff3cc66 50%,#e7c66f2e 56%,#0000 68%);transform:translateX(-110%)}
 .button-gold:after,.inbox-submit:after,.booking-submit:after{background:linear-gradient(105deg,#0000 32%,#fff8e04d 44%,#fffaeb99 50%,#fff8e04d 56%,#0000 68%)}
 .button-primary:hover:after,.button-primary:focus-visible:after,.button-gold:hover:after,.button-gold:focus-visible:after,.inbox-submit:not(:disabled):hover:after,.inbox-submit:focus-visible:after,.booking-submit:not(:disabled):hover:after,.booking-submit:focus-visible:after{transform:translateX(110%);transition:transform .95s cubic-bezier(.2,.7,.2,1)}
-@media (prefers-reduced-motion:reduce){.button-primary:after,.button-gold:after,.inbox-submit:after,.booking-submit:after,.mobile-action-bar .bar-primary:after{display:none}}
+@media (prefers-reduced-motion:reduce){.button-primary:after,.button-gold:after,.inbox-submit:after,.booking-submit:after{display:none}}
 
 /* Acordeón: apertura suave donde el navegador lo permite */
 @supports selector(::details-content){
@@ -149,3 +152,30 @@ html.js-reveal .scroll-reveal.is-visible{opacity:1;transform:none}
 /* Avisos de urgencias y de formulario sin JavaScript */
 .urgent-note a,.legal-inbox noscript a{text-decoration:underline;text-underline-offset:3px}
 .legal-inbox .urgent-note a,.booking-details .urgent-note a,.legal-inbox noscript a{color:var(--gold)}
+
+/* ===== Auditoría de cumplimiento (25-dic-2026) ===== */
+/* Contraste: el dorado oscuro no llega a 4.5:1 sobre el fondo arena de la agenda (4.05 a 4.27) ni sobre azul marino */
+.virtual-advisory-section{--gold-dark:#7a5418}
+.service-detail-hero.featured .section-kicker,.service-detail-hero.featured .service-breadcrumb strong,.service-detail-hero.featured aside span{color:var(--gold)}
+.service-detail-hero.featured :focus-visible,.site-header.is-dark :focus-visible,.contact-section :focus-visible{outline-color:var(--gold)}
+/* Enlaces del aviso simplificado: se distinguen del texto igual que el de la casilla (WCAG 1.4.1) */
+.privacy-short a{color:var(--gold);text-underline-offset:3px;-webkit-text-decoration:underline #d4a63a73;text-decoration:underline #d4a63a73}
+/* «Conocer la firma»: enlace discreto junto a la acción principal */
+.hero-actions .hero-link{background:none;border-color:transparent;box-shadow:none;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px;padding-left:6px;padding-right:6px}
+.hero-actions .hero-link:hover{background:none;text-decoration-color:var(--gold-dark)}
+/* Encabezado casi opaco sobre la agenda: el vidrio mostraba dos tonos (calendario claro y formulario azul marino) */
+.site-header.is-solid:not(.is-dark):not(.menu-active){background:#f6f2e9f7}
+/* Barra móvil sobre secciones azul marino */
+@media (width<=820px){
+  .mobile-action-bar.is-dark{background:#111923c7;border-color:#fcfaf524;box-shadow:inset 0 1px 0 #ffffff14,0 18px 44px #0000004d}
+  .mobile-action-bar.is-dark .bar-primary{background:var(--gold);color:var(--navy)}
+  .mobile-action-bar.is-dark .bar-whatsapp{border-color:#fcfaf559;color:var(--warm-white);background:#fcfaf514}
+  .mobile-action-bar.is-dark :focus-visible{outline-color:var(--gold)}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.mobile-action-bar.is-dark{background:#111923f2}}
+@media (prefers-reduced-transparency:reduce){.mobile-action-bar.is-dark{background:#111923}}
+/* Agenda en escritorio: el calendario acompaña al formulario mientras se llena (antes quedaban ~1,000 px vacíos) */
+@media (min-width:1101px) and (min-height:780px){
+  .advisory-booking{background:var(--warm-white)}
+  .booking-calendar{position:sticky;top:calc(var(--header-h) + 16px);align-self:start}
+}

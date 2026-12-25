@@ -2,6 +2,34 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · auditoría de cumplimiento: adornos, una sola acción, accesibilidad, Aviso 4.4, Términos 1.3 y migración 0006
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Analiza, razona, audita de fondo realmente y revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta.» Dentro de su autorización general del 22/12/2026 («Y autorizó absolutamente todo lo demás para que no me andes pidiendo permiso») y del 24/12/2026 («AUDITA A FONDO Y CONTINÚA HASTA QUE ACABES»).
+- Cambios:
+  - Adornos que Emi pidió dejar («Déjalos», 30/11/2026): vuelven la onda al hacer clic (botones, envíos y barra móvil; centrada con teclado; apagada con movimiento reducido) y las flechas «↗» en las acciones. Se comprobó que siguen el vidrio, el brillo que sigue al cursor, el parallax, la numeración y las entradas.
+  - Una sola acción principal: «Agendar consulta» en el encabezado, la portada, la barra móvil y cada página de servicio lleva a `/#agenda` y enfoca el primer día libre; «Conocer la firma» queda como enlace secundario.
+  - Navegación: el menú marca la sección visible (y «Servicios» en las páginas de servicio) y no marca nada en secciones fuera del menú; encabezado sólido sobre la agenda; barra móvil oscura sobre secciones oscuras; calendario fijo al desplazarse en pantallas grandes.
+  - Formularios: aviso simplificado antes de la casilla, con el correo enlazado y el aviso integral; el primer campo con error recibe el foco y su mensaje; contador de caracteres; mínimo de 80 caracteres en consulta inicial y 20 en lo demás, en navegador y servidor; textos por tipo de mensaje; guía para no incluir datos de salud ni nombres de menores; la verificación dice con palabras cuándo marcar la casilla; el acceso a la bandeja dice por escrito qué dato falta.
+  - Accesibilidad: dorado de la agenda a #7a5418 (5.07:1 o más), foco dorado sobre fondos oscuros, nombres accesibles que empiezan con el texto visible, grupos con rol, enlaces del aviso distinguibles del texto y filtro de grano corregido.
+  - Textos: títulos y alcances de los servicios en lenguaje claro (también en el JSON-LD), un solo correo de consultas (socios@) en el JSON-LD y la agenda, sin «(SEP)» y frases del equipo y de los diferenciadores más naturales.
+  - Legal: Aviso de Privacidad 4.4 (domicilio para notificaciones, datos sensibles y de menores, aceptación de la transferencia a Cloudflare con alternativa sin formulario, plazos en días hábiles, acceso entregado en archivo electrónico) y Términos 1.3 (quién opera el sitio, propiedad intelectual, ley mexicana y tribunales de la Ciudad de México).
+  - Servidor: cada folio guarda la versión del Aviso aceptada (`privacy_version`, migración 0006; `AVISO_VERSION` con una prueba que la compara con la página); Turnstile falla cerrado con 503 y registro si falta el secreto con la clave pública configurada; `HEAD` sin cuerpo; http a https y las redirecciones de archivos con 301; el mensaje de días de descanso ya no cita la ley; Cal.com con la versión que su documentación exige hoy para crear y cancelar reservas (2026-02-25; horarios sigue en 2024-09-04).
+  - Criterio corregido: la base contra los patrones engañosos no es la Ley Federal de Protección al Consumidor (su art. 5 excluye los servicios profesionales no mercantiles), sino la LFPDPPP (art. 58, fracción XV), la Ley de Profesiones (art. 42) y el Código de Ética de la Barra Mexicana (arts. 30, 31 y 33, para sus integrantes).
+  - Documentación: `CLAUDE_GUIDE.md` sin el bloque duplicado y con el estado, la paleta y las decisiones reales; `BACKEND_SPEC.md` reescrito con el servidor actual; `docs/CLOUDFLARE.md` (0006, Turnstile, 115 pruebas, `www` y redirección del dominio actual sin tocar el correo); nuevos `docs/OPERACION.md`, `docs/CALCOM.md` y `docs/PENDIENTES.md`; `README.md` y `sitemap.xml`.
+- Archivos: `public/` (10 páginas, `assets/app.js`, `assets/site.css`, `assets/bandeja.js`, `sitemap.xml`), `src/worker.js`, `migrations/0006_version_aviso.sql`, `tests/worker.test.mjs`, `wrangler.jsonc` (comentario), `CLAUDE_GUIDE.md`, `BACKEND_SPEC.md`, `README.md`, `docs/CLOUDFLARE.md`, `docs/OPERACION.md`, `docs/CALCOM.md`, `docs/PENDIENTES.md`, este registro.
+- Verificación:
+  - `npm test` (Node 24.22.3) → aprobado (115/115), con 6 pruebas nuevas: mínimos de 80 y 20, versión del Aviso guardada e igual a la página, Turnstile cerrado sin secreto, `HEAD` sin cuerpo y redirecciones 301.
+  - `node --check` de `src/worker.js`, `src/admin.js`, `public/assets/app.js` y `public/assets/bandeja.js` → aprobado; `npm run check` (`wrangler deploy --dry-run`) → aprobado; los 6 bloques de JSON-LD (inicio y servicios) se leen sin errores.
+  - `python3 ia/test_guard.py` → 34 pruebas correctas; `python3 ia/verificar.py reglas --check` → aprobado; revisión del diff con el control de secretos → sin hallazgos.
+  - Revisión en Chromium con Playwright (escritorio de 1440 px y iPhone 13, API y Turnstile simulados) → aprobado: «Agendar consulta» enfoca «lunes, 28 de diciembre», el calendario queda fijo, el menú marca la sección correcta en las seis secciones, la onda aparece, el mensaje de la casilla se ve, la barra móvil cambia sobre fondos oscuros, el primer error es «Materia del asunto» y no hay errores de consola.
+  - axe-core con movimiento reducido → sin infracciones en inicio, las 5 páginas de servicios, aviso, términos, 404, bandeja e inicio en iPhone. Las de una primera corrida eran colores a mitad de la animación de entrada y el recuadro falso de Turnstile de la prueba.
+  - Imagen para compartir: la «í» de «jurídica» es el glifo `iacute` de la fuente (revisado con fontTools); no se cambió.
+- Pendiente:
+  - (Backend) Respaldo de la D1, migración 0006 en remoto antes del código, publicación desde el Box y comprobación en producción (entrada siguiente).
+  - (Emi) Lo de `docs/PENDIENTES.md`: domicilio para notificaciones, prueba desde su teléfono, bandeja, quién la revisa a diario, revisar el Aviso 4.4 y los Términos 1.3, universidad de cada título y demás datos, Resend, dominio, Issues, segundo factor del Panel y el aviso de facturación de Cloudflare. Cal.com y el punto E, al final.
+  - (Backend) Sigue abierta la columna `panel_conservados` (necesita una migración nueva).
+
 ## 2026-12-24 · publicación del sitio con la migración 0005 y prueba de punta a punta en producción
 
 - Agente: Claude Code (sesión en la nube)
