@@ -56,9 +56,16 @@
       document.body.classList.toggle('menu-open', open);
       if (!open) return;
       const first = panel.querySelector('a');
-      first?.focus();
-      // Con movimiento reducido el panel tarda un cuadro en ser visible y el primer intento no toma el foco.
-      if (first && document.activeElement !== first) requestAnimationFrame(() => requestAnimationFrame(() => { if (panel.classList.contains('open')) first.focus(); }));
+      // Con movimiento reducido el panel tarda unos cuadros en ser visible y el primer intento no toma el foco: se repite
+      // en cada cuadro hasta que lo toma, mientras el foco siga en el botón (si la persona ya lo movió, no se le quita).
+      let intentos = 30;
+      const enfocar = () => {
+        if (!first || !panel.classList.contains('open') || panel.contains(document.activeElement)) return;
+        if (document.activeElement !== button && document.activeElement !== document.body) return;
+        first.focus();
+        if (document.activeElement !== first && intentos-- > 0) requestAnimationFrame(enfocar);
+      };
+      enfocar();
     };
     button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
     panel.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false)));

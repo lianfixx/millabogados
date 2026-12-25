@@ -49,7 +49,7 @@
       if (!it.suppressed_at) return `El Panel no lo aceptó (${panelErr(s)}): regístralo a mano allá, con el folio en las notas para poder encontrarlo después`;
       return it.supresion_tipo === 'plazo'
         ? `El Panel no lo aceptó (${panelErr(s)}). Si se registró a mano, revisa allá si todavía es necesario: quedó como tarea a mano`
-        : `El Panel no lo aceptó (${panelErr(s)}). Si se registró a mano, bórralo allá y suprímelo en Ajustes › Papelera con «Suprimir datos»`;
+        : `El Panel no lo aceptó (${panelErr(s)}). Si se registró a mano, bórralo allá con el motivo «Bloqueo» y este folio`;
     }
     if (s && s.startsWith('omitido')) return 'No se envió';
     if (it.suppressed_at) {
@@ -99,21 +99,36 @@
       const cuando = at ? ' · ' + dt(at) : '';
       // Siempre empieza con «Borrado también en el Panel» cuando no quedó nada allá: es la frase que el aviso de una
       // supresión sin confirmar pide buscar antes de responder a la persona (avisoSupresionPanel en src/admin.js).
-      if (!k) return vacio ? `Borrado también en el Panel: allá no había registros de este folio${cuando}` : `Borrado también en el Panel${cuando}`;
+      const b = enPapeleraPanel(history);
+      if (!k) return vacio ? `Borrado también en el Panel: allá no había registros de este folio${cuando}`
+        : `Borrado también en el Panel${b ? `; ${b === 1 ? '1 registro quedó bloqueado' : `${fmt(b)} registros quedaron bloqueados`} en su papelera hasta la fecha que marca allá` : ''}${cuando}`;
       if (atendido) {
         return k === 1
-          ? `Borrado en el Panel, salvo 1 registro que ya estaba ligado a otros (por ejemplo, a un asunto); su revisión se marcó como atendida${cuando}`
-          : `Borrado en el Panel, salvo ${fmt(k)} registros que ya estaban ligados a otros (por ejemplo, a un asunto); su revisión se marcó como atendida${cuando}`;
+          ? `Borrado en el Panel, salvo 1 registro que ya estaba ligado a otros (por ejemplo, a un asunto) o tenía documentos; su revisión se marcó como atendida${cuando}`
+          : `Borrado en el Panel, salvo ${fmt(k)} registros que ya estaban ligados a otros (por ejemplo, a un asunto) o tenían documentos; su revisión se marcó como atendida${cuando}`;
       }
       return k === 1
-        ? `Borrado en el Panel, salvo 1 registro que ya está ligado a otros (por ejemplo, a un asunto): revísalo allá${cuando}`
-        : `Borrado en el Panel, salvo ${fmt(k)} registros que ya están ligados a otros (por ejemplo, a un asunto): revísalos allá${cuando}`;
+        ? `Borrado en el Panel, salvo 1 registro que ya está ligado a otros (por ejemplo, a un asunto) o tiene documentos: revísalo allá${cuando}`
+        : `Borrado en el Panel, salvo ${fmt(k)} registros que ya están ligados a otros (por ejemplo, a un asunto) o tienen documentos: revísalos allá${cuando}`;
     }
     if (s === 'error:sin_configurar') return `Pendiente: la conexión con el Panel no está configurada en el sitio; se pedirá en cuanto se configure${at ? ' (último intento: ' + dt(at) + ')' : ''}`;
     if (isErr(s)) return `Se reintentará en la próxima hora (último intento: ${panelErr(s)}${at ? ', ' + dt(at) : ''})`;
     return 'Estado sin reconocer: revisa el historial del folio';
   };
-  // Cuántos registros conservó el Panel por estar ligados según su respuesta más reciente. El sitio no guarda la cifra
+  // Bloqueo de un folio suprimido (datos_bloqueados, src/admin.js): sólo llegan las fechas, nunca los datos.
+  // Lo que el Panel bloqueó en su papelera cuenta desde el día en que respondió y allá se vacía a mano.
+  const bloqueoText = (b, history, tipo) => {
+    if (b?.hasta) {
+      const alla = enPapeleraPanel(history) > 0;
+      const aqui = b.vacio ? 'Aquí ya no hay datos.' : 'Nadie puede ver ni usar los datos desde aquí, y ese día se borran solos.';
+      const panel = alla ? ' Lo bloqueado en la papelera del Panel tiene allá su propia fecha y se vacía a mano.' : '';
+      const dile = tipo !== 'arco' ? '' : ` En la respuesta a la persona, dile ${alla ? 'la fecha más tardía de las dos' : 'esta fecha'}.`;
+      return `Hasta el ${fecha(b.hasta)}. ${aqui}${panel}${dile}`;
+    }
+    const fin = (history || []).find((h) => h.action === 'fin del bloqueo' && /borraron en definitiva/.test(h.detail || ''));
+    return fin ? `Terminó: los datos se borraron en definitiva el ${fecha(fin.at)}` : '';
+  };
+  // Cuántos registros conservó el Panel por estar ligados o tener documentos según su respuesta más reciente. El sitio no guarda la cifra
   // aparte. Mientras la revisión está pendiente, sale de la tarea a mano («Panel de MILLA: k registros del folio … no se
   // suprimieron…», pendienteConservados en src/admin.js), que el backend cambia o quita con cada respuesta del Panel.
   // Sin esa tarea, sale del resultado más reciente del Panel en la bitácora (resultadoSupresionPanel en src/admin.js,
@@ -133,6 +148,12 @@
     }
     return 0;
   };
+  // Cuántos registros dejó el Panel bloqueados en su papelera, según su respuesta más reciente («…; 1 quedó bloqueado en su
+  // papelera», resultadoSupresionPanel en src/admin.js).
+  const enPapeleraPanel = (history) => {
+    const r = [...(history || [])].reverse().find((h) => h.action === 'Panel de MILLA' && RESULTADO_PANEL.test(h.detail || ''));
+    return Number(/; (\d+) qued(?:ó|aron) bloquead/.exec(r?.detail || '')?.[1]) || 0;
+  };
   const conservadosPanel = (it, history) => {
     for (const t of manualLines(it.pendiente_manual)) {
       const m = t.startsWith('Panel de MILLA: ') ? TAREA_CONSERVADOS.exec(t) : null;
@@ -149,12 +170,11 @@
     return { k: 0, atendido: false, vacio: false };
   };
   // Confirmación de «Pedir otra vez al Panel». El Panel no cuenta como vínculo un registro que está en su papelera
-  // (linkedWhere filtra status <> 'deleted') y borra de R2 los documentos de lo que suprime, contratos incluidos
-  // (lib/intake-suprimir.ts del Panel). Si la revisión ya se marcó como atendida (por ejemplo, porque se decidió conservarlos
-  // por una causa del art. 25), se advierte antes.
+  // (linkedWhere filtra status <> 'deleted'), y conserva los que tienen documentos (lib/intake-suprimir.ts del Panel). Si la
+  // revisión ya se marcó como atendida (por ejemplo, porque se decidió conservarlos por una causa del art. 25), se advierte.
   const confirmRepedir = (atendido) => [
-    'El Panel de MILLA suprimirá los registros de este folio que ya no estén ligados a otros registros. Lo que esté en la papelera del Panel ya no cuenta como vínculo: si el asunto que ligaba al cliente está en la papelera, el cliente se suprime.',
-    'Se vacían sus datos y se borran sus documentos, contratos incluidos. No se puede deshacer.',
+    'El Panel de MILLA suprimirá los registros de este folio que ya no estén ligados a otros registros ni tengan documentos. Lo que esté en la papelera del Panel ya no cuenta como vínculo: si el asunto que ligaba al cliente está en la papelera, el cliente se suprime.',
+    'Los que el equipo haya editado quedan bloqueados 5 años en su papelera; los demás se vacían y no se puede deshacer. Lo que ya está bloqueado no se toca. Aquí el bloqueo vuelve a contar 5 años desde hoy: la ficha dirá la fecha nueva.',
     atendido ? 'La revisión de estos registros ya se marcó como atendida, por ejemplo porque se decidió conservarlos por una causa del artículo 25 de la LFPDPPP. Sigue sólo si esa decisión cambió.' : null,
     '¿Continuar?',
   ].filter(Boolean).join('\n\n');
@@ -163,8 +183,10 @@
   const textoRepedido = (r) => {
     const k = Number(r?.panel?.conservados) || 0;
     if (r?.panel?.supresion !== 'hecho') return 'Supresión pedida.';
+    const b = Number(r?.panel?.bloqueados) || 0;
+    if (k === 0 && b) return `Supresión pedida. En la papelera del Panel ${b === 1 ? 'queda 1 registro bloqueado' : `quedan ${fmt(b)} registros bloqueados`}; allá dice hasta cuándo.`;
     if (k === 0) return 'Supresión pedida. El Panel ya no conserva registros de este folio.';
-    return k === 1 ? 'Supresión pedida. El Panel todavía conserva 1 registro porque sigue ligado a otros.' : `Supresión pedida. El Panel todavía conserva ${fmt(k)} registros porque siguen ligados a otros.`;
+    return k === 1 ? 'Supresión pedida. El Panel todavía conserva 1 registro porque sigue ligado a otros o tiene documentos.' : `Supresión pedida. El Panel todavía conserva ${fmt(k)} registros porque siguen ligados a otros o tienen documentos.`;
   };
   // Correos del folio (email_status en src/worker.js): 'firma:<estado>;acuse:<estado>'. El acuse queda «omitido» si en
   // las últimas 24 horas otro folio de ese correo ya lo envió o lo tiene reservado (pudo salir o no). Nunca se muestra el
@@ -223,8 +245,8 @@
   };
   const SUPRESION = { arco: 'cancelación ARCO', plazo: 'plazo de conservación' };
   const FIELDS = {
-    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
-    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['panel_sup', 'Supresión en el Panel']],
+    contact: [['category', 'Tipo'], ['matter', 'Materia'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibido'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['bloqueo', 'Bloqueo'], ['panel_sup', 'Supresión en el Panel']],
+    advisory: [['recipient', 'Atención'], ['topic', 'Tema'], ['when', 'Horario solicitado'], ['email', 'Correo'], ['phone', 'Teléfono'], ['related_parties', 'Personas o empresas relacionadas'], ['source', 'Origen'], ['created_at', 'Recibida'], ['cal_status', 'Cal.com'], ['email_status', 'Correos'], ['panel', 'Panel de MILLA'], ['panel_est', 'Estado en el Panel'], ['suppressed_at', 'Datos suprimidos'], ['bloqueo', 'Bloqueo'], ['panel_sup', 'Supresión en el Panel']],
   };
   const SESSION_ENDED = 'sesión';
   const MUST_CHANGE = 'cambio-obligatorio';
@@ -232,6 +254,7 @@
   const fmt = (n) => new Intl.NumberFormat('es-MX').format(n);
 
   const dt = (iso) => (iso ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(new Date(iso)) : '');
+  const fecha = (iso) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' }).format(new Date(iso));
   const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : '');
   // Object.hasOwn requiere Safari 15.4; hasOwnProperty funciona en cualquier navegador.
   const label = (type, s) => (Object.prototype.hasOwnProperty.call(STATUS[type], s) ? STATUS[type][s] : s);
@@ -639,7 +662,7 @@
     const trasPlazo = it.supresion_tipo === 'arco' && (data.history || []).some((h) => h.action === 'supresión por plazo');
     const supTipo = !it.suppressed_at || !SUPRESION[it.supresion_tipo] ? ''
       : trasPlazo ? ` · ${SUPRESION.plazo}; cancelación ARCO registrada después` : ` · ${SUPRESION[it.supresion_tipo]}`;
-    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: it.suppressed_at ? dt(it.suppressed_at) + supTipo : '', panel: panelText(it, type), panel_est: panelEstText(it), panel_sup: panelSupText(it, data.history), email_status: correoText(it), cal_status: calText(it) };
+    const values = { ...it, recipient: RECIPIENT[it.recipient], when: it.requested_date ? `${day(it.requested_date)} · ${it.requested_time} h (Ciudad de México)` : '', created_at: dt(it.created_at), suppressed_at: it.suppressed_at ? dt(it.suppressed_at) + supTipo : '', bloqueo: bloqueoText(data.bloqueo, data.history, it.supresion_tipo), panel: panelText(it, type), panel_est: panelEstText(it), panel_sup: panelSupText(it, data.history), email_status: correoText(it), cal_status: calText(it) };
     const dl = el('dl');
     for (const [k, name] of FIELDS[type]) if (values[k]) dl.append(el('dt', { text: name }), el('dd', { text: values[k] }));
     const suppressed = Boolean(it.suppressed_at);
@@ -708,7 +731,7 @@
         }
       } });
       repedir = el('div', { class: 'repedir' }, [
-        el('p', { class: 'empty', text: 'Si ya quitaste en el Panel el vínculo de esos registros y no hay causa para conservarlos, pide otra vez la supresión.' }),
+        el('p', { class: 'empty', text: 'Si ya quitaste en el Panel el vínculo de esos registros, o los bloqueaste en su papelera, y no hay causa para conservarlos, pide otra vez la supresión.' }),
         ask, rmsg,
       ]);
     } else if (conservados.k > 0 && (it.panel_supresion === 'pendiente' || String(it.panel_supresion || '').startsWith('error:'))) {
@@ -728,15 +751,15 @@
       // sólo vacía lo que el sitio creó desde el folio y conserva lo que el despacho ya ligó a otros registros, que queda
       // como tarea a mano.
       const panelAviso = panelAlcanzado(it.panel_status)
-        ? ' Este folio llegó (o pudo llegar) al Panel de MILLA: ahí se vaciarán los registros creados desde él y se borrarán sus documentos. Si alguno ya está ligado a otros registros (por ejemplo, la ficha de un cliente con un asunto), el Panel no lo toca y quedará en «Falta hacer a mano» para que revises si una relación jurídica vigente o una obligación legal justifica conservarlo. Lo que el equipo haya registrado aparte con sus datos (asuntos, tareas, notas o documentos) hay que revisarlo y, si procede, suprimirlo allá desde Ajustes › Papelera.'
+        ? ' Este folio llegó (o pudo llegar) al Panel de MILLA: ahí se vaciarán los registros creados desde él; los que el equipo haya editado quedarán bloqueados 5 años en su papelera. Si alguno ya está ligado a otros registros (por ejemplo, la ficha de un cliente con un asunto) o tiene documentos, el Panel no lo toca y quedará en «Falta hacer a mano» para que revises si una relación jurídica vigente o una obligación legal justifica conservarlo. Lo que el equipo haya registrado aparte con sus datos (asuntos, tareas, notas o documentos) hay que revisarlo allá y, si no hay motivo para conservarlo, bloquearlo en su papelera.'
         : String(it.panel_status || '').startsWith('rechazado:')
-          ? ' El Panel de MILLA no aceptó este folio: si se registró a mano allá, hay que suprimirlo también allá, desde Ajustes › Papelera.'
+          ? ' El Panel de MILLA no aceptó este folio: si se registró a mano allá, hay que bloquearlo también allá, en su papelera.'
           : '';
       const reason = el('input', { id: 'detail-reason', maxlength: 300, placeholder: 'Motivo sin nombres ni correos, por ejemplo: solicitud ARCO de cancelación del 21/12' });
       pmsg = el('p', { class: 'msg', role: 'status' });
       const borrado = porPlazo
-        ? 'Se registrará en la bitácora la cancelación ARCO de este folio, con su motivo. Sus datos ya se suprimieron aquí por el plazo de conservación.'
-        : 'Se borrarán de forma definitiva el nombre, los datos de contacto, el relato, las personas relacionadas y las notas de este folio. Quedarán el folio, las fechas, el tipo y la materia (o la agenda, el tema y el horario), el estado y la bitácora.';
+        ? 'Se registrará en la bitácora la cancelación ARCO de este folio, con su motivo. Sus datos ya se suprimieron aquí por el plazo de conservación. Si el folio estuvo en el Panel, el bloqueo vuelve a contar 5 años desde hoy.'
+        : 'El nombre, los datos de contacto, el relato, las personas relacionadas y las notas de este folio dejarán de verse y de usarse desde ahora. Quedan bloqueados 5 años (artículos 24 de la LFPDPPP y 79 de la LFPA) y después se borran solos. Antes, copia como nota lo que haga falta de sus correos y, si todavía tienes que responderle a la persona, anota fuera de aquí su contacto: después ya no se puede. Quedarán a la vista el folio, las fechas, el tipo y la materia (o la agenda, el tema y el horario), el estado y la bitácora.';
       const go = el('button', { type: 'button', class: 'danger', text: porPlazo ? 'Registrar cancelación ARCO' : 'Suprimir datos personales', 'data-focus': 'privacy', onclick: async () => {
         if (!window.confirm(`${borrado}${panelAviso ? '\n\n' + panelAviso.trim() : ''}\n\n¿Continuar?`)) return;
         go.disabled = true; pmsg.textContent = '';
@@ -746,7 +769,7 @@
           // Si el Panel conservó registros ligados, se dice en el aviso; el detalle está en «Falta hacer a mano».
           const k = Number(r?.panel?.conservados) || 0;
           const ligados = k > 0
-            ? (k === 1 ? ' En el Panel no se suprimió 1 registro porque ya está ligado a otros.' : ` En el Panel no se suprimieron ${fmt(k)} registros porque ya están ligados a otros.`)
+            ? (k === 1 ? ' En el Panel no se suprimió 1 registro porque ya está ligado a otros o tiene documentos.' : ` En el Panel no se suprimieron ${fmt(k)} registros porque ya están ligados a otros o tienen documentos.`)
             : '';
           if (still()) await open(ref, { text: `${porPlazo ? 'Cancelación ARCO registrada.' : 'Datos suprimidos.'}${ligados}`, falta: r.pendientes });
         }
@@ -763,7 +786,7 @@
         // suprime el plazo de conservación (suprimirPorPlazo en src/admin.js).
         el('p', { class: 'empty', text: porPlazo
           ? `Los datos de este folio ya se suprimieron aquí por el plazo de conservación, que no toca el Panel. Si la persona pide la cancelación de sus datos (derechos ARCO), regístrala aquí: queda en la bitácora con su motivo y no se puede deshacer.${panelAviso || ' Este folio no llegó al Panel de MILLA: allá no hay nada que pedir.'}`
-          : `Úsalo cuando la persona pida la cancelación de sus datos (derechos ARCO) o cuando mandó datos sensibles y no dio su consentimiento por escrito. Se borra todo el folio y no se puede deshacer; el motivo que escribas queda en la bitácora. Si los datos sólo dejaron de ser necesarios, no hace falta: los folios cerrados se suprimen solos 12 meses después de su última actividad.${panelAviso}` }),
+          : `Úsalo cuando la persona pida la cancelación de sus datos (derechos ARCO) o cuando mandó datos sensibles y no dio su consentimiento por escrito. Los datos de todo el folio se retiran de la bandeja, quedan bloqueados 5 años y después se borran solos; no se puede deshacer. El motivo que escribas queda en la bitácora. Si los datos sólo dejaron de ser necesarios, no hace falta: los folios cerrados se suprimen solos 12 meses después de su última actividad.${panelAviso}` }),
         el('label', { for: 'detail-reason', text: 'Motivo' }), reason, go, pmsg,
       ]);
     }

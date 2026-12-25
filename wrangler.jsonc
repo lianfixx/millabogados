@@ -53,8 +53,8 @@
   // Issues (Workers Issues, gratuito en beta abierta): agrupa los errores del Worker (console.error, excepciones, 5xx)
   // para que una automatización avise a Emi; las advertencias (console.warn sin objeto Error) se quedan en los
   // registros. El aviso se configura en el panel de Cloudflare (docs/CLOUDFLARE.md).
-  // Cada ocurrencia guarda 7 días los datos de la petición, que pueden incluir la IP: el Aviso de Privacidad (sección 06,
-  // versión 4.4) lo dice. Si esa frase sale del Aviso, en el mismo commit se pone "enabled": false y se revisa qué guardan los
+  // Cada ocurrencia guarda 7 días los datos de la petición, que pueden incluir la IP: el Aviso de Privacidad (sección 06)
+  // lo dice. Si esa frase sale del Aviso, en el mismo commit se pone "enabled": false y se revisa qué guardan los
   // registros de los rechazos de la verificación (ver docs/CLOUDFLARE.md).
   "observability": { "logs": { "enabled": true, "invocation_logs": false }, "issues": { "enabled": true } },
   // Cada hora: limpieza de datos técnicos (huellas de conexión de más de 23 h, intentos de acceso y sesiones vencidas),

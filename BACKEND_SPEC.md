@@ -9,8 +9,8 @@
 | Pieza | Qué es |
 |---|---|
 | Worker `millabogados` | `src/worker.js` (API pública, cabeceras, redirecciones), `src/constantes.js` (versión del Aviso y de la API de Cal.com) y `src/admin.js` (bandeja, conservación, supresión, Panel). Sirve `public/` como archivos estáticos con `run_worker_first`. |
-| D1 `millabogados` | Folios del buzón y de la agenda, cuentas de la bandeja, notas y bitácora. Esquema en `migrations/0001…0007`. |
-| Cron `7 * * * *` | Cada hora: limpieza (huellas de conexión, intentos de acceso, sesiones vencidas, conservación de 12 meses), reintentos de entrega, de supresión y de estado en el Panel. |
+| D1 `millabogados` | Folios del buzón y de la agenda, cuentas de la bandeja, notas y bitácora. Esquema en `migrations/0001…0008`. |
+| Cron `7 * * * *` | Cada hora: limpieza (huellas de conexión, intentos de acceso, sesiones vencidas, conservación de 12 meses, fin del bloqueo), reintentos de entrega, de supresión y de estado en el Panel. |
 | `PANEL` (Service Binding) | Llama a `panel-milla` sin salir a internet; cada envío va firmado con `MILLA_INTAKE_SECRET`. |
 | Turnstile | Verificación de Cloudflare en los dos formularios; si falta el secreto con la clave pública configurada, el servidor rechaza con 503. |
 | Resend (pendiente) | Avisos a la firma y acuse al remitente, en cuanto haya dominio de envío verificado y `RESEND_API_KEY` + `MAIL_FROM`. |
@@ -73,6 +73,7 @@ Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los d�
 | `advisory_requests` | Folios de citas: los mismos datos más agenda, tema, fecha, hora y estado de Cal.com. |
 | `admin_users`, `admin_sessions`, `admin_login_attempts` | Cuentas, sesiones e intentos de acceso de la bandeja. |
 | `admin_notes`, `admin_audit` | Notas internas por folio y bitácora. |
+| `datos_bloqueados` | Lo retirado de cada folio suprimido, durante 5 años. Ninguna ruta lo devuelve. |
 
 ## Datos personales
 
@@ -80,8 +81,11 @@ Devuelve los horarios libres por día, la fuente (`local` o `calendar`) y los d�
   Se conservan el folio, las fechas, el tipo de mensaje y la materia (o la agenda, el tema y el horario) y la bitácora,
   que dice el estado que tenía; un mensaje del buzón queda «Archivado» y una cita conserva su estado. El Panel no se toca y
   queda la tarea de revisarlo allá.
-- Supresión ARCO desde la bandeja, propagada al Panel; lo que no se puede hacer solo queda como pendiente manual.
-- El Aviso de Privacidad (versión 4.4) describe exactamente este tratamiento. Si el código cambia lo que hace con los
+- Bloqueo: al suprimir, por plazo o por ARCO, los datos salen del folio y quedan 5 años en `datos_bloqueados`, sin uso ni
+  consulta; después el cron los borra. La ficha sólo dice hasta cuándo. En el Panel, lo que el equipo editó queda
+  bloqueado en su papelera el mismo tiempo.
+- Supresión ARCO desde la bandeja, propagada al Panel, que conserva para revisión lo ligado y lo que tiene documentos; lo que no se puede hacer solo queda como pendiente manual.
+- El Aviso de Privacidad (versión 4.5) describe exactamente este tratamiento. Si el código cambia lo que hace con los
   datos, el Aviso cambia en el mismo commit y `AVISO_VERSION` sube con él.
 
 ## Lo que no se reconstruyó del sistema anterior, y por qué

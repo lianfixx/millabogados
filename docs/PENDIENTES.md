@@ -4,17 +4,6 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 
 ## Emi, antes de recibir consultas reales
 
-0. **Publicar la versión nueva.** El Box se quedó sin saldo el 25-dic y desde una sesión en la nube no se pueden subir
-   los archivos del sitio. La versión nueva (Aviso 4.4, Términos 1.3 y todo lo de la auditoría) está en GitHub, junto
-   con la parte del Panel de MILLA que recibe el estado de los folios, y la base ya está preparada (migración 0007). Dos
-   vías:
-   - **Sin costo, la recomendada:** conectar una vez los dos Workers con GitHub desde el panel de Cloudflare
-     (`docs/CLOUDFLARE.md` › «Publicar con cada push»). Después, cada cambio probado se publica solo.
-   - Recargar el Box, que tiene costo.
-
-   **El Box, además, se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de
-   cuando no había consultas reales, y las copias locales de los secretos, que en Cloudflare siguen cargados. Para el
-   sitio y el Panel de MILLA no hace falta rescatarlo; revisa si guardas ahí algo de otros proyectos.
 1. **Domicilio para recibir notificaciones.** El aviso de privacidad debe decir la identidad y el domicilio del
    responsable (art. 15, fracción I, LFPDPPP). Omitirlo es infracción (art. 58, fracción V), con multa de 100 a
    160,000 UMA (art. 59, fracción II). Basta un domicilio donde se reciban notificaciones; no tiene que ser una
@@ -26,14 +15,18 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
    suprímelos desde la bandeja.
 3. **Bandeja.** Volver a entrar a `/bandeja`, cambiar la contraseña si lo pide y borrar los correos con los accesos
    iniciales una vez cambiada.
-4. **Quién revisa la bandeja cada día** (`docs/OPERACION.md`).
-5. **Revisar el Aviso 4.4 y los Términos 1.3**, listos para publicarse (en línea siguen el 4.3 y el 1.2).
-6. **Cancelación de datos: ¿lleva un periodo de bloqueo antes de borrar?** Los artículos 10 y 24 de la LFPDPPP lo
-   prevén («previo bloqueo, en su caso»). Hoy el sitio borra de inmediato y el Aviso, sección 06, lo dice. Es un criterio
-   jurídico tuyo; si decides que sí, Claude cambia el sitio y el Aviso.
+4. **Permitir las notificaciones de Claude en tu teléfono.** Con ellas te llega el aviso de la bandeja, dos veces por día
+   hábil (`docs/OPERACION.md` › «Quién y cuándo»). Si va a atender otra persona, dilo ahí.
+5. **Leer el Aviso 4.5 y los Términos 1.4**, publicados el 25 de diciembre de 2026. El Aviso dice ahora que los datos cancelados quedan
+   bloqueados 5 años antes de borrarse (`docs/CLOUDFLARE.md` › «Bloqueo antes de borrar»).
 
 ## Emi, cuando pueda
 
+- **El Box se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de cuando no había consultas
+  reales, y las copias locales de los secretos, que en Cloudflare siguen cargados. Para el sitio y el Panel de MILLA no hace
+  falta rescatarlo; revisa si guardas ahí algo de otros proyectos.
+- **Publicar con cada push (opcional):** conectar los dos Workers con GitHub (`docs/CLOUDFLARE.md`). Ya no hace falta para
+  publicar.
 - **Datos de la firma para el sitio:** institución que expidió cada título (el art. 42 de la Ley de Profesiones obliga
   a decirla al anunciarse), cédulas, colegio o barra al que pertenecen, y fotos del equipo. Sin estos datos el sitio no
   los inventa.
@@ -83,12 +76,9 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 
 ## Claude, cuando se pueda
 
-- **Publicar**, en este orden: `panel-milla` desde `claude/intake-sitio-milla` (trae la ruta
-  `/api/intake/estado`) y después el sitio desde el último commit de `claude/gallant-knuth-m2wp1y`. **No publicar los
-  commits b8ee94e ni 5fd78e4: no arrancan.** Con Workers Builds basta un push después de conectar. Desde el Box, para el
-  sitio: traer la rama por HTTPS, comprobar que el commit coincide con el de GitHub, `npm ci && npm test && npm run check`,
-  marcador de Time Travel, migraciones si falta alguna y `wrangler deploy`.
-- **Prueba de Workers Issues:** después de publicar, provocar un error con datos ficticios y anotar qué guarda la
+- **Al publicar:** marcador de Time Travel, migraciones si falta alguna, `panel-milla` y después el sitio, con los comandos
+  para la nube (`docs/CLOUDFLARE.md`). **No publicar los commits b8ee94e ni 5fd78e4: no arrancan.**
+- **Prueba de Workers Issues:** provocar un error con datos ficticios y anotar qué guarda la
   ocurrencia, en especial si guarda la IP (`docs/CLOUDFLARE.md` › «Privacidad de Issues y de los registros»).
 - **Correo:** poner `MAIL_FROM` en cuanto Resend verifique el dominio de envío y, en el mismo cambio, que la supresión de
   un folio con correos enviados recuerde que Resend borra su copia a los 30 días y que, si hace falta antes, se pide a su

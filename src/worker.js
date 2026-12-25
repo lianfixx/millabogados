@@ -606,13 +606,15 @@ export async function reintentarEstadoPanel(env, limite = PANEL_BATCH) {
 
 // ---------- Supresión en el Panel de MILLA ----------
 // Sólo para cancelaciones ARCO (la supresión por plazo no se propaga: ver suprimirPorPlazo en src/admin.js).
-// Contrato: POST /api/intake/suprimir por el mismo binding, firmado igual que la entrega, con {folio, motivo}.
+// Contrato: POST /api/intake/suprimir por el mismo binding, firmado igual que la entrega, con {folio, motivo} y, si acaso, bloquear.
 // 200 {"status":"suprimido","registros":n,"conservados":k} o 200 {"status":"sin_registros"} cuentan como hecho; 400,
 // 401, 503 o cualquier otra cosa es error y el cron lo reintenta (la llamada es idempotente). n son los registros
 // creados desde el folio que quedaron suprimidos (también los que ya lo estaban) y k los que el Panel no tocó porque
 // otro registro del despacho ya los referencia (por ejemplo, un asunto ligado al cliente), con el mismo criterio con el
 // que el Panel impide borrar un registro ligado. Una respuesta sin «conservados» (versión anterior del Panel) cuenta
-// como k = 0; un valor que no sea un entero ≥ 0 no es del contrato.
+// como k = 0; un valor que no sea un entero ≥ 0 no es del contrato. «bloqueados» (sólo si hay) dice cuántos de los n
+// quedaron en la papelera del Panel en lugar de vaciarse: los que el equipo editó o los que ya estaban bloqueados. El
+// sitio pide {"bloquear": true} cuando ya no guarda su copia bloqueada del folio, para que allá no se vacíe nada.
 const enteroNoNegativo = (v) => Number.isInteger(v) && v >= 0;
 async function estadoDeSupresion(res) {
   if (res.status !== 200) {
@@ -623,7 +625,8 @@ async function estadoDeSupresion(res) {
   try { data = await res.json(); } catch { /* cuerpo que no es JSON */ }
   if (data?.status === 'suprimido' && enteroNoNegativo(data.registros)) {
     const conservados = data.conservados === undefined ? 0 : data.conservados;
-    if (enteroNoNegativo(conservados)) return { estado: 'hecho', registros: data.registros, conservados };
+    const bloqueados = data.bloqueados === undefined ? 0 : data.bloqueados;
+    if (enteroNoNegativo(conservados) && enteroNoNegativo(bloqueados)) return { estado: 'hecho', registros: data.registros, conservados, ...(bloqueados ? { bloqueados } : {}) };
   }
   if (data?.status === 'sin_registros') return { estado: 'hecho', registros: 0, conservados: 0 };
   return { estado: 'error:respuesta', registros: null, conservados: null };
@@ -645,7 +648,9 @@ export async function suprimirEnPanel(env, referencia, tipo, motivo) {
       resultado = { estado: 'error:sin_configurar', registros: null, conservados: null };
     } else {
       const texto = String(motivo || '').replace(/\s+/g, ' ').trim();
-      const cuerpo = JSON.stringify({ folio: referencia, motivo: texto.length >= 5 ? texto.slice(0, 300) : MOTIVO_PANEL });
+      const copia = await env.DB.prepare("SELECT 1 FROM datos_bloqueados WHERE item_type = ?1 AND reference = ?2 AND datos <> '{}' AND vence_at > ?3")
+        .bind(ITEM_TYPE[tipo], referencia, inicio).first();
+      const cuerpo = JSON.stringify({ folio: referencia, motivo: texto.length >= 5 ? texto.slice(0, 300) : MOTIVO_PANEL, ...(copia ? {} : { bloquear: true }) });
       const fecha = String(Math.floor(Date.now() / 1000));
       const firma = await hmacSha256Hex(env.MILLA_INTAKE_SECRET, `${fecha}.${cuerpo}`);
       try {

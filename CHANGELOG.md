@@ -2,6 +2,25 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · los datos cancelados se bloquean 5 años antes de borrarse (Aviso 4.5, Términos 1.4)
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Hazlo tú de manera perfecta» (incluía decidir cuánto tiempo se bloquean los datos antes de borrarlos).
+- Motivo: el sitio borraba los datos en cuanto se cancelaban. La LFPDPPP (artículos 2, fracción III, 10 y 24) y su Reglamento (artículos 107 y 108) piden bloquearlos primero.
+- Decisión: 5 años, el plazo en que prescribe la facultad de la autoridad para sancionar (artículo 79 de la LFPA). Emi puede cambiarlo.
+- Cambios:
+  - Al suprimir, por cancelación o por el plazo de 12 meses, los datos salen del folio y quedan en `datos_bloqueados` (migración 0008). Ninguna ruta los devuelve y el cron los borra al vencer. La ficha dice hasta qué fecha, que es la que se le da a la persona.
+  - Si la cancelación llega después del plazo y el folio estuvo en el Panel, o si se pide otra vez al Panel, el bloqueo cuenta desde ese día.
+  - La bandeja dice cuántos registros quedaron bloqueados en la papelera del Panel.
+  - Lo que hay que bloquear a mano en el Panel, y cuándo vaciarlo, queda como tarea del folio.
+  - Aviso 4.5 (secciones 02 y 06) y Términos 1.4 dicen lo mismo que hace el código. `docs/OPERACION.md` explica los correos, la prueba de la solicitud y a quien no tiene folio.
+  - Tarea programada «Bandeja de MILLA» (Claude): de lunes a viernes a las 7:13 y 16:13 cuenta lo pendiente y avisa al teléfono de Emi. Sólo cuenta; no lee datos de las personas ni escribe. Probada el mismo día.
+  - Menú del celular: al abrirlo o cerrarlo, el foco del teclado queda donde debe.
+- Archivos: `migrations/0008_bloqueo.sql` (nueva), `src/admin.js`, `src/worker.js`, `src/constantes.js`, `public/` (Aviso, Términos, `bandeja.js`, `app.js` y la versión de los archivos en cada página), `wrangler.jsonc`, `tests/worker.test.mjs`, `docs/`, `BACKEND_SPEC.md`, `CLAUDE_GUIDE.md`, este registro.
+- Verificación (Node 24.22.3): `npm test` → aprobado (130/130); `npm run check` → aprobado, también el arranque en workerd. Recorrido completo en Chromium con la base local, en tamaño de Mac y de iPhone → aprobado: suprimir, ver la fecha, ningún dato a la vista ni en las respuestas y borrado al vencer. Páginas públicas, buzón, agenda y bandeja en Chromium → aprobado. Tres revisiones independientes antes de publicar; se corrigió todo lo que encontraron.
+- Publicación: a continuación. Primero la migración 0008, después `panel-milla` y al final el sitio.
+- Pendiente: (Emi) leer el Aviso 4.5 y los Términos 1.4, y lo que está en `docs/PENDIENTES.md`.
+
 ## 2026-12-25 · publicar también desde la nube, sin el Box y sin conectar GitHub
 
 - Agente: Claude Code (sesión en la nube)

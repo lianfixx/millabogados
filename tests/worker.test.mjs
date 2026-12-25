@@ -9,9 +9,9 @@ import * as moduloPrincipal from '../src/worker.js';
 import { crearEstaticos } from '../tools/nube/estaticos.js';
 import { AVISO_VERSION } from '../src/constantes.js';
 import worker, { bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel, reintentarEstadoPanel } from '../src/worker.js';
-import { hashPassword, cleanup, limiteConservacion, limpiarMotivo } from '../src/admin.js';
+import { hashPassword, cleanup, limiteConservacion, limpiarMotivo, finBloqueo, BLOQUEO_MESES } from '../src/admin.js';
 
-const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql', '0007_estado_en_panel.sql'];
+const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql', '0007_estado_en_panel.sql', '0008_bloqueo.sql'];
 const readMigration = (f) => readFileSync(new URL(`../migrations/${f}`, import.meta.url), 'utf8');
 const MIGRATION = MIGRATION_FILES.map(readMigration).join('\n');
 
@@ -1488,7 +1488,7 @@ test('conservación: a los 12 meses sin cambios de estado ni notas se suprimen l
   // Lo que llegó (o pudo llegar) al Panel no se suprime allá, pero queda la revisión a mano (art. 10 LFPDPPP), sin la
   // forma de la tarea de los registros conservados («Panel de MILLA: k registros…»).
   const manualDe = (t, ref) => env.DB._db.prepare(`SELECT pendiente_manual FROM ${t} WHERE reference = ?`).get(ref).pendiente_manual;
-  const revision = (ref) => `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${ref}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime.`;
+  const revision = (ref) => `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${ref}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos».`;
   assert.ok(manualDe('contact_messages', 'FOLIO-20251101-RESP').split('\n').includes(revision('FOLIO-20251101-RESP')));
   assert.ok(manualDe('advisory_requests', 'CITA-20251101-CANC').split('\n').includes(revision('CITA-20251101-CANC')));
   assert.doesNotMatch(manualDe('contact_messages', 'FOLIO-20251101-SPAM'), /Panel/, 'sin Panel, sin revisión');
@@ -1518,7 +1518,7 @@ test('conservación: a los 12 meses sin cambios de estado ni notas se suprimen l
   const atendido = env.DB._db.prepare("SELECT user_id, detail FROM admin_audit WHERE action = 'pendientes atendidos'").all();
   assert.equal(atendido.length, 1);
   assert.equal(atendido[0].user_id, idDe('titular@example.com'));
-  assert.match(atendido[0].detail, /bórrala allá\. En el Panel de MILLA puede seguir .*no suprime\.$/);
+  assert.match(atendido[0].detail, /bórrala allá\. En el Panel de MILLA puede seguir .*toca «Suprimir datos»\.$/);
   // Un día después vence el archivado del 23-dic-2026; lo abierto sigue sin tocarse y lo hecho no se repite.
   t.mock.timers.setTime(new Date('2027-12-23T12:00:00.000Z').getTime());
   await worker.scheduled({}, env, ctx);
@@ -1550,7 +1550,7 @@ test('conservación: una entrega que llega al Panel mientras el plazo suprime el
   // error que pudo llegar, así que el plazo ya la dejó, y la entrega simultánea no agrega otra con otras palabras.
   assert.deepEqual(fila.pendiente_manual.split('\n'), [
     `Si recibiste correos con el folio ${ref}, bórralos del buzón de la firma.`,
-    `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${ref}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime.`,
+    `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${ref}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos».`,
   ]);
   assert.match(env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'Panel de MILLA' AND reference = ?").get(ref).detail,
     /^Entrega simultánea a la supresión por plazo: el folio llegó al Panel de MILLA y allá no se suprime\. Falta: En el Panel de MILLA puede seguir lo que llegó/);
@@ -1593,7 +1593,7 @@ test('supresión ARCO: la bitácora queda escrita antes de llamar al Panel y lo 
   assert.equal(fila.panel_supresion, 'pendiente');
   assert.deepEqual(fila.pendiente_manual.split('\n'), [
     `Si recibiste correos con el folio ${ref}, bórralos del buzón de la firma.`,
-    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si hay que suprimirlo, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime. Esa opción suprime registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
+    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si no hay motivo para conservarlo, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos». Eso alcanza registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
   ]);
   assert.equal(supresiones(panel).length, 1);
 });
@@ -1610,7 +1610,7 @@ test('supresión ARCO: si el Panel rechazó el folio y se pidió registrarlo a m
   const s = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } });
   assert.equal(s.data.panel.supresion, null, 'no se llama al Panel');
   // En el Panel, «Borrar» sólo manda a la papelera: la tarea dice dónde se suprime (Ajustes › Papelera).
-  assert.ok(s.data.pendientes.some((x) => x === `El Panel de MILLA no aceptó el folio ${ref} y la bandeja pidió registrarlo a mano: si se registró, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime.`));
+  assert.ok(s.data.pendientes.some((x) => x === `El Panel de MILLA no aceptó el folio ${ref} y la bandeja pidió registrarlo a mano: si se registró, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos».`));
   assert.equal(supresiones(env.PANEL).length, 0);
   assert.equal((await adm('/api/admin/summary', cookie)).data.manuales, 1);
 });
@@ -1913,8 +1913,8 @@ const capturarErrores = () => {
   return { errores, avisos, restaurar: () => { console.error = original; console.warn = originalWarn; } };
 };
 const tareaConservados = (k, ref) => (k === 1
-  ? `Panel de MILLA: 1 registro del folio ${ref} no se suprimió porque ya está ligado a otros registros (por ejemplo, un asunto). Revisa si alguna causa del artículo 25 de la LFPDPPP justifica conservarlo, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio.`
-  : `Panel de MILLA: ${k} registros del folio ${ref} no se suprimieron porque ya están ligados a otros registros (por ejemplo, un asunto). Revisa si alguna causa del artículo 25 de la LFPDPPP justifica conservarlos, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio.`);
+  ? `Panel de MILLA: 1 registro del folio ${ref} no se suprimió porque ya está ligado a otros registros (por ejemplo, un asunto) o tiene documentos. Revisa si alguna causa del artículo 25 de la LFPDPPP justifica conservarlo, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio. Si tiene documentos, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos».`
+  : `Panel de MILLA: ${k} registros del folio ${ref} no se suprimieron porque ya están ligados a otros registros (por ejemplo, un asunto) o tienen documentos. Revisa si alguna causa del artículo 25 de la LFPDPPP justifica conservarlos, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio. Si tiene documentos, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos».`);
 
 test('panel: si el Panel conserva registros ligados, la supresión queda hecha y su revisión queda en los pendientes del folio', async () => {
   await addAdmin();
@@ -1942,12 +1942,12 @@ test('panel: si el Panel conserva registros ligados, la supresión queda hecha y
   assert.equal(fila().panel_supresion, 'hecho');
   assert.deepEqual(fila().pendiente_manual.split('\n'), [
     `Si recibiste correos con el folio ${ref}, bórralos del buzón de la firma.`,
-    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si hay que suprimirlo, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime. Esa opción suprime registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
+    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si no hay motivo para conservarlo, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos». Eso alcanza registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
     tarea,
   ]);
   const nota = () => env.DB._db.prepare("SELECT user_id, detail FROM admin_audit WHERE action = 'Panel de MILLA' AND reference = ? ORDER BY id DESC").get(ref);
   assert.equal(nota().user_id, null);
-  assert.equal(nota().detail, 'Datos suprimidos también en el Panel de MILLA (1 registro). Otro registro del folio no se suprimió porque ya está ligado a otros registros; su revisión quedó en los pendientes del folio.');
+  assert.equal(nota().detail, 'Datos suprimidos también en el Panel de MILLA (1 registro). Otro registro del folio no se suprimió porque ya está ligado a otros registros o tiene documentos; su revisión quedó en los pendientes del folio.');
   // No es una falla y la petición responde 200: advertencia en Workers Logs, no ocurrencia de Workers Issues (que guardaría
   // los datos de la petición).
   assert.deepEqual(log.avisos.filter((e) => e[0] === 'panel_supresion_conservados'), [['panel_supresion_conservados', 'buzon', 1]], 'advertencia sin folio');
@@ -1964,7 +1964,7 @@ test('panel: si el Panel conserva registros ligados, la supresión queda hecha y
   };
   const comunes = [
     `Si recibiste correos con el folio ${ref}, bórralos del buzón de la firma.`,
-    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si hay que suprimirlo, bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime. Esa opción suprime registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
+    `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${ref}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si no hay motivo para conservarlo, bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos». Eso alcanza registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`,
   ];
   await pedirDeNuevo();
   assert.deepEqual(fila().pendiente_manual.split('\n'), [...comunes, tarea]);
@@ -2019,7 +2019,7 @@ test('panel: «conservados» ausente o 0 no deja tarea; sin nada suprimido lo di
   assert.deepEqual(await reintentarSupresionPanel(env, 1), { intentos: 1, hechos: 1 });
   assert.deepEqual(fila(solo), { panel_supresion: 'hecho', pendiente_manual: tareaConservados(3, solo) });
   const nota = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'Panel de MILLA' AND reference = ?").get(solo);
-  assert.equal(nota.detail, 'El Panel de MILLA no suprimió los 3 registros de este folio porque ya están ligados a otros registros; su revisión quedó en los pendientes del folio.');
+  assert.equal(nota.detail, 'El Panel de MILLA no suprimió los 3 registros de este folio porque ya están ligados a otros registros o tienen documentos; su revisión quedó en los pendientes del folio.');
 });
 
 test('panel: si la entrega termina después de la supresión y el Panel conserva registros ligados, la tarea queda en el folio', async () => {
@@ -2042,7 +2042,7 @@ test('panel: si la entrega termina después de la supresión y el Panel conserva
   assert.equal(fila.panel_supresion, 'hecho');
   assert.equal(fila.pendiente_manual, tareaConservados(1, ref));
   const aviso = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'Panel de MILLA' AND reference = ?").get(ref);
-  assert.equal(aviso.detail, 'Entrega simultánea a la supresión en la bandeja. Datos suprimidos también en el Panel de MILLA (1 registro). Otro registro del folio no se suprimió porque ya está ligado a otros registros; su revisión quedó en los pendientes del folio.');
+  assert.equal(aviso.detail, 'Entrega simultánea a la supresión en la bandeja. Datos suprimidos también en el Panel de MILLA (1 registro). Otro registro del folio no se suprimió porque ya está ligado a otros registros o tiene documentos; su revisión quedó en los pendientes del folio.');
 });
 
 test('bandeja: el resumen cuenta como rechazados por el Panel sólo los folios vigentes', async () => {
@@ -2180,6 +2180,8 @@ function sinFoliosAMedias(D1) {
   for (const f of D1._db.prepare('SELECT reference, name, suppressed_at FROM contact_messages').all()) {
     const notas = D1._db.prepare('SELECT body FROM admin_notes WHERE reference = ?').all(f.reference).map((x) => x.body);
     const entradas = D1._db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE reference = ? AND action = 'supresión por plazo'").get(f.reference).n;
+    const bloqueados = D1._db.prepare("SELECT COUNT(*) AS n FROM datos_bloqueados WHERE item_type = 'contact' AND reference = ?").get(f.reference).n;
+    assert.equal(bloqueados, f.suppressed_at ? 1 : 0, `${f.reference}: lo que se retira del folio queda bloqueado, y sólo eso`);
     if (f.suppressed_at) {
       suprimidos++;
       assert.deepEqual([f.name, notas, entradas], ['Datos suprimidos', ['[nota suprimida]'], 1], f.reference);
@@ -2203,7 +2205,7 @@ test('conservación: si D1 falla a media supresión, el folio no queda suprimido
 });
 
 test('conservación: el tope de consultas por invocación no deja folios a medias y la limpieza cabe en el de Workers Free', async () => {
-  for (let max = 0; max <= 14; max++) {
+  for (let max = 0; max <= 15; max++) {
     const D1 = makeD1();
     sembrarVencidos(D1, 12);
     await cleanup({ DB: conTope(D1, max) }, CORTE_PLAZO).catch(() => {});
@@ -2213,8 +2215,8 @@ test('conservación: el tope de consultas por invocación no deja folios a media
   sembrarVencidos(D1, 24);
   const conLimite = conTope(D1, 50);
   await cleanup({ DB: conLimite }, CORTE_PLAZO);
-  // 1 lote fijo + 2 consultas de folios vencidos + 1 lote por folio, hasta 10 por tipo.
-  assert.equal(conLimite.usadas(), 13);
+  // 2 lotes fijos (limpieza y fin del bloqueo) + 2 consultas de folios vencidos + 1 lote por folio, hasta 10 por tipo.
+  assert.equal(conLimite.usadas(), 14);
   assert.equal(sinFoliosAMedias(D1), 10);
   await cleanup({ DB: D1 }, new Date(CORTE_PLAZO.getTime() + 3600_000));
   await cleanup({ DB: D1 }, new Date(CORTE_PLAZO.getTime() + 7200_000));
@@ -2455,7 +2457,7 @@ test('bandeja: el titular vuelve a pedir la supresión al Panel después de quit
 });
 
 // ---------- Revisión de la tercera ronda integrada ----------
-const PAPELERA = 'bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime';
+const papelera = (ref) => `bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos»`;
 const insertarBuzon = (ref, { status = 'respondido', panelStatus = null, updatedAt = '2025-11-02T00:00:00.000Z', createdAt = '2025-11-01T00:00:00.000Z' } = {}) => env.DB._db.prepare(
   `INSERT INTO contact_messages (reference, created_at, updated_at, category, matter, name, email, phone, message,
     related_parties, third_party_declared, privacy_accepted, source, ip_hash, status, panel_status)
@@ -2493,7 +2495,7 @@ test('supresión ARCO: una cancelación que llega después de la supresión por 
   assert.equal(panel.creados.get(llego), 0, 'el Panel ya no tiene los datos');
   assert.deepEqual([fila(llego).supresion_tipo, fila(llego).panel_supresion], ['arco', 'hecho']);
   // La revisión del plazo («revisa si todavía es necesario») se cambia por la de una cancelación.
-  const tareas = [correos(llego), `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${llego}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si hay que suprimirlo, ${PAPELERA}. Esa opción suprime registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`];
+  const tareas = [correos(llego), `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${llego}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si no hay motivo para conservarlo, ${papelera(llego)}. Eso alcanza registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`];
   assert.deepEqual(fila(llego).pendiente_manual.split('\n'), tareas);
   assert.deepEqual(r.data.pendientes, tareas);
   const bitacora = () => env.DB._db.prepare('SELECT user_id, action, detail FROM admin_audit WHERE reference = ? ORDER BY id').all(llego).map((x) => ({ ...x }));
@@ -2509,7 +2511,7 @@ test('supresión ARCO: una cancelación que llega después de la supresión por 
   // El Panel había rechazado el folio: no se le pide nada, y la tarea es la de lo registrado a mano.
   const rr = await suprimir(t.cookie, rechazado);
   assert.equal(rr.data.panel.supresion, null);
-  assert.deepEqual(fila(rechazado).pendiente_manual.split('\n'), [correos(rechazado), `El Panel de MILLA no aceptó el folio ${rechazado} y la bandeja pidió registrarlo a mano: si se registró, ${PAPELERA}.`]);
+  assert.deepEqual(fila(rechazado).pendiente_manual.split('\n'), [correos(rechazado), `El Panel de MILLA no aceptó el folio ${rechazado} y la bandeja pidió registrarlo a mano: si se registró, ${papelera(rechazado)}.`]);
   // Nunca llegó al Panel: sólo queda registrada la cancelación.
   const rn = await suprimir(t.cookie, nunca);
   assert.equal(rn.data.panel.supresion, null);
@@ -2551,7 +2553,7 @@ test('bandeja: «Pedir otra vez al Panel» dice por qué no se puede, sin promet
   assert.match(await msg('FOLIO-20260102-APAG'), /el Panel tiene apagada la conexión con el sitio\)\. El sistema la reintenta cada hora/);
   // Un folio rechazado que la bandeja pidió registrar a mano no se da por «nada que suprimir».
   const rech = await msg('FOLIO-20260102-RECH');
-  assert.equal(rech, `El Panel de MILLA no aceptó este folio, así que el sitio no tiene nada que pedirle: si se registró a mano allá, ${PAPELERA}.`);
+  assert.equal(rech, `El Panel de MILLA no aceptó este folio, así que el sitio no tiene nada que pedirle: si se registró a mano allá, ${papelera("FOLIO-20260102-RECH")}.`);
   assert.equal(await msg('FOLIO-20260102-NUNC'), 'Este folio no llegó al Panel de MILLA: allá no hay nada que suprimir.');
 });
 
@@ -2600,7 +2602,7 @@ const bandejaPura = () => {
   const hasta = src.indexOf('\n  async function api(');
   const manual = /^  const manualLines = .*$/m.exec(src)[0];
   assert.ok(desde > 0 && hasta > desde);
-  return new Function(`${src.slice(desde, hasta)}\n${manual}\nreturn { panelText, panelSupText, correoText, confirmRepedir, textoRepedido };`)();
+  return new Function(`${src.slice(desde, hasta)}\n${manual}\nreturn { panelText, panelSupText, correoText, confirmRepedir, textoRepedido, bloqueoText };`)();
 };
 
 test('bandeja (textos): un folio rechazado y suprimido por plazo se revisa en el Panel; por ARCO se suprime allá', () => {
@@ -2610,7 +2612,7 @@ test('bandeja (textos): un folio rechazado y suprimido por plazo se revisa en el
   assert.equal(plazo, 'El Panel no lo aceptó (error 400). Si se registró a mano, revisa allá si todavía es necesario: quedó como tarea a mano');
   assert.doesNotMatch(plazo, /bórralo|suprímelo/);
   assert.equal(panelText({ ...base, supresion_tipo: 'arco' }, 'contact'),
-    'El Panel no lo aceptó (error 400). Si se registró a mano, bórralo allá y suprímelo en Ajustes › Papelera con «Suprimir datos»');
+    'El Panel no lo aceptó (error 400). Si se registró a mano, bórralo allá con el motivo «Bloqueo» y este folio');
   // Sin suprimir: registrarlo a mano con el folio en las notas, que es lo único que queda para encontrarlo después.
   assert.match(panelText({ panel_status: 'rechazado:413', status: 'nuevo' }, 'contact'), /regístralo a mano allá, con el folio en las notas/);
   // «Supresión en el Panel» explica el plazo también para un folio rechazado, igual que para uno que llegó.
@@ -2633,7 +2635,8 @@ test('bandeja (textos): «Pedir otra vez al Panel» advierte de la papelera y lo
   const { confirmRepedir, textoRepedido } = bandejaPura();
   const normal = confirmRepedir(false);
   assert.match(normal, /Lo que esté en la papelera del Panel ya no cuenta como vínculo/);
-  assert.match(normal, /se borran sus documentos, contratos incluidos\. No se puede deshacer\./);
+  assert.match(normal, /ligados a otros registros ni tengan documentos\./);
+  assert.match(normal, /quedan bloqueados 5 años en su papelera; los demás se vacían y no se puede deshacer\. Lo que ya está bloqueado no se toca\./);
   assert.doesNotMatch(normal, /atendida/);
   assert.ok(normal.endsWith('¿Continuar?'));
   // Si la revisión ya se marcó como atendida (por ejemplo, para conservarlos), lo advierte antes de seguir.
@@ -2643,7 +2646,8 @@ test('bandeja (textos): «Pedir otra vez al Panel» advierte de la papelera y lo
     assert.equal(textoRepedido({ panel: { supresion, conservados: null } }), 'Supresión pedida.');
   }
   assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 0 } }), 'Supresión pedida. El Panel ya no conserva registros de este folio.');
-  assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 1 } }), 'Supresión pedida. El Panel todavía conserva 1 registro porque sigue ligado a otros.');
+  assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 0, bloqueados: 1 } }), 'Supresión pedida. En la papelera del Panel queda 1 registro bloqueado; allá dice hasta cuándo.');
+  assert.equal(textoRepedido({ panel: { supresion: 'hecho', conservados: 1 } }), 'Supresión pedida. El Panel todavía conserva 1 registro porque sigue ligado a otros o tiene documentos.');
 });
 
 // ---------- Auditoría de cumplimiento (25-dic-2026) ----------
@@ -2748,4 +2752,183 @@ test('archivos dentro del Worker (publicación desde la nube): direcciones limpi
   assert.equal((await pide('/aviso', { headers: { 'if-none-match': '"otra"' } })).status, 200);
   assert.equal((await pide('/aviso', { method: 'POST' })).status, 405);
   assert.equal(await (await pide('/aviso', { method: 'HEAD' })).text(), '');
+});
+
+// ---------- Bloqueo de los datos cancelados antes de borrarlos (LFPDPPP, arts. 2-III, 10 y 24) ----------
+const bloqueados = () => env.DB._db.prepare('SELECT * FROM datos_bloqueados ORDER BY reference').all();
+
+test('bloqueo: al suprimir, los datos se retiran del folio, quedan guardados aparte 5 años y ninguna ruta los devuelve', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const { reference: ref } = (await call('/api/contact', { method: 'POST', body: contact() })).data;
+  const antes = env.DB._db.prepare('SELECT * FROM contact_messages WHERE reference = ?').get(ref);
+  await adm('/api/admin/item/note', cookie, { method: 'POST', body: { type: 'contact', ref, text: 'Nota con «comillas» y acentos.' } });
+  assert.equal((await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie)).data.bloqueo, null, 'un folio vigente no está bloqueado');
+  assert.equal((await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } })).res.status, 200);
+  const [b] = bloqueados();
+  assert.deepEqual([b.item_type, b.reference, b.motivo, b.vence_at], ['contact', ref, 'arco', finBloqueo(b.bloqueado_at)]);
+  const datos = JSON.parse(b.datos);
+  for (const k of ['name', 'email', 'phone', 'message', 'related_parties', 'source']) assert.equal(datos[k], antes[k], k);
+  assert.deepEqual(datos.notas.map((n) => n.body), ['Nota con «comillas» y acentos.']);
+  assert.ok(!('ip_hash' in datos), 'la huella de conexión no se conserva');
+  const ficha = await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie);
+  assert.deepEqual(ficha.data.bloqueo, { hasta: b.vence_at, vacio: false });
+  for (const ruta of [`/api/admin/item?type=contact&ref=${ref}`, '/api/admin/items?type=contact', `/api/admin/items?type=contact&q=${encodeURIComponent('Persona')}`, '/api/admin/summary', '/api/admin/manual']) {
+    const r = await adm(ruta, cookie);
+    assert.equal(r.res.status, 200, ruta);
+    assert.ok(!/Persona Ficticia|persona@example\.com|comillas/.test(JSON.stringify(r.data)), ruta);
+  }
+  // Repetir la supresión no toca lo bloqueado ni alarga el plazo.
+  await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } });
+  assert.deepEqual(bloqueados(), [b]);
+});
+
+test('bloqueo: al vencer se borra solo, queda la constancia y se recuerda lo que siga en la papelera del Panel', async () => {
+  const D = (ref, tipo, vence) => env.DB._db.prepare("INSERT INTO datos_bloqueados (item_type, reference, motivo, bloqueado_at, vence_at, datos) VALUES (?, ?, 'arco', '2026-12-26T10:00:00.000Z', ?, '{}')").run(tipo, ref, vence);
+  const vence = finBloqueo('2026-12-26T10:00:00.000Z');
+  assert.equal(vence, '2031-12-26T10:00:00.000Z');
+  assert.equal(BLOQUEO_MESES, 60);
+  const fila = env.DB._db.prepare(`INSERT INTO contact_messages (reference, created_at, updated_at, category, name, email, message, ip_hash, status, panel_status, suppressed_at, supresion_tipo, pendiente_manual)
+    VALUES (?, '2026-12-01', '2026-12-26T10:00:00.000Z', 'Consulta inicial', 'Datos suprimidos', '', '', '', 'archivado', ?, '2026-12-26T10:00:00.000Z', 'arco', ?)`);
+  fila.run('FOLIO-20261201-PANE', 'entregado', null);
+  fila.run('FOLIO-20261201-SOLO', null, null);
+  fila.run('FOLIO-20261201-DESP', 'entregado', null);
+  D('FOLIO-20261201-PANE', 'contact', vence); D('FOLIO-20261201-SOLO', 'contact', vence); D('FOLIO-20261201-DESP', 'contact', '2031-12-27T10:00:00.000Z');
+  await cleanup(env, new Date('2031-12-26T09:59:59.999Z'));
+  assert.equal(bloqueados().length, 3, 'un instante antes siguen bloqueados');
+  await cleanup(env, new Date(vence));
+  assert.deepEqual(bloqueados().map((x) => x.reference), ['FOLIO-20261201-DESP']);
+  const fin = env.DB._db.prepare("SELECT reference, user_id, at FROM admin_audit WHERE action = 'fin del bloqueo' ORDER BY reference").all().map((x) => ({ ...x }));
+  assert.deepEqual(fin, [{ reference: 'FOLIO-20261201-PANE', user_id: null, at: vence }, { reference: 'FOLIO-20261201-SOLO', user_id: null, at: vence }]);
+  const tarea = (ref) => env.DB._db.prepare('SELECT pendiente_manual AS p FROM contact_messages WHERE reference = ?').get(ref).p;
+  assert.match(tarea('FOLIO-20261201-PANE'), /^Terminó el bloqueo de este folio\. .*«Bloqueo FOLIO-20261201-PANE»/);
+  assert.equal(tarea('FOLIO-20261201-SOLO'), null, 'si nunca llegó al Panel, no hay nada que recordar');
+  assert.equal(tarea('FOLIO-20261201-DESP'), null);
+  await cleanup(env, new Date('2031-12-26T11:00:00.000Z'));
+  assert.equal(env.DB._db.prepare("SELECT COUNT(*) AS n FROM admin_audit WHERE action = 'fin del bloqueo'").get().n, 2, 'no se repite');
+});
+
+test('bloqueo: el plazo de conservación también bloquea, y una cancelación ARCO posterior de un folio que nunca llegó al Panel no lo alarga', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  env.DB._db.prepare(`INSERT INTO advisory_requests (reference, created_at, updated_at, recipient, topic, requested_date, requested_time, name, email, phone, context, related_parties, ip_hash, status, cal_booking_uid)
+    VALUES ('CITA-20250101-PLAZ', '2025-01-01', '2025-01-02T00:00:00.000Z', 'erika', 'Fiscal', '2025-01-10', '09:00', 'Persona Ficticia', 'persona@example.com', '', 'Síntesis ficticia.', '', '', 'completed', 'bk_9')`).run();
+  await cleanup(env, new Date('2026-12-25T12:00:00.000Z'));
+  const [b] = bloqueados();
+  assert.deepEqual([b.item_type, b.motivo, b.bloqueado_at, b.vence_at], ['advisory', 'plazo', '2026-12-25T12:00:00.000Z', '2031-12-25T12:00:00.000Z']);
+  const datos = JSON.parse(b.datos);
+  assert.deepEqual([datos.name, datos.context, datos.cal_booking_uid, datos.notas], ['Persona Ficticia', 'Síntesis ficticia.', 'bk_9', []]);
+  assert.equal((await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'advisory', ref: b.reference, reason: 'Solicitud ARCO de cancelación' } })).res.status, 200);
+  assert.deepEqual(bloqueados(), [b]);
+});
+
+test('bloqueo (textos): la ficha dice hasta cuándo o cuándo terminó, y el Aviso dice el mismo plazo', () => {
+  const { bloqueoText } = bandejaPura();
+  assert.match(bloqueoText({ hasta: '2031-12-26T10:00:00.000Z' }, [], 'arco'), /^Hasta el 26 de diciembre de 2031\. .*dile esta fecha\.$/);
+  assert.doesNotMatch(bloqueoText({ hasta: '2031-12-26T10:00:00.000Z' }, [], 'plazo'), /dile esta fecha/, 'por plazo nadie pidió nada: no hay respuesta que dar');
+  assert.equal(bloqueoText(null, []), '');
+  assert.equal(bloqueoText(null, [{ action: 'fin del bloqueo', at: '2031-12-26T18:00:00.000Z', detail: 'Terminó el bloqueo: los datos se borraron en definitiva.' }]), 'Terminó: los datos se borraron en definitiva el 26 de diciembre de 2031');
+  const aviso = readFileSync(new URL('../public/aviso-de-privacidad.html', import.meta.url), 'utf8');
+  assert.ok(aviso.includes(`Versión ${AVISO_VERSION} `));
+  assert.ok(aviso.includes(`durante ${BLOQUEO_MESES / 12} años`));
+});
+
+test('bloqueo: si la cancelación llega después del plazo, el bloqueo cuenta desde ese día aquí y en el Panel', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const enviados = [];
+  conectarPanel((url, init) => {
+    if (url !== PANEL_SUPRIMIR_URL) return Response.json({ status: 'creado' });
+    enviados.push(JSON.parse(init.body));
+    return Response.json({ status: 'suprimido', registros: 2, bloqueados: 1, conservados: 0 });
+  });
+  const ref = 'FOLIO-20250101-TARD';
+  insertarBuzon(ref, { panelStatus: 'entregado', createdAt: '2020-01-01T00:00:00.000Z', updatedAt: '2020-01-02T00:00:00.000Z' });
+  const plazo = new Date(Date.now() - 58 * 30 * 86400_000);
+  await cleanup(env, plazo);
+  const [viejo] = bloqueados();
+  assert.deepEqual([viejo.motivo, viejo.vence_at], ['plazo', finBloqueo(plazo.toISOString())]);
+  assert.equal((await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } })).res.status, 200);
+  const [b, otra] = bloqueados();
+  assert.equal(otra, undefined, 'una fila por folio');
+  assert.deepEqual([b.id, b.motivo, b.bloqueado_at, b.datos], [viejo.id, 'arco', viejo.bloqueado_at, viejo.datos], 'la copia sigue ahí');
+  assert.ok(b.vence_at > viejo.vence_at);
+  assert.deepEqual(enviados.map((x) => x.bloquear), [undefined], 'aquí hay copia: el Panel puede vaciar');
+  assert.deepEqual((await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie)).data.bloqueo, { hasta: b.vence_at, vacio: false });
+  const { p } = env.DB._db.prepare("SELECT group_concat(detail, ' ') AS p FROM admin_audit WHERE reference = ?").get(ref);
+  assert.match(p, /\(2 registros; 1 quedó bloqueado en su papelera\)/);
+  const tareas = () => (env.DB._db.prepare('SELECT pendiente_manual AS p FROM contact_messages WHERE reference = ?').get(ref).p || '').split('\n').filter((l) => l.startsWith('Terminó el bloqueo'));
+  await cleanup(env, new Date(viejo.vence_at));
+  assert.deepEqual([bloqueados().length, tareas().length], [1, 0], 'la fecha que se le dijo a la persona se cumple');
+  await cleanup(env, new Date(b.vence_at));
+  assert.deepEqual([bloqueados().length, tareas().length], [0, 1]);
+});
+
+test('bloqueo: «Pedir otra vez al Panel» vuelve a contar desde ese día, con copia o sin ella, y la ficha dice lo que quedó bloqueado allá', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const enviados = [];
+  let respuesta = { status: 'suprimido', registros: 1, conservados: 1 };
+  conectarPanel((url, init) => {
+    if (url !== PANEL_SUPRIMIR_URL) return Response.json({ status: 'creado' });
+    enviados.push(JSON.parse(init.body));
+    return Response.json(respuesta);
+  });
+  const ref = 'FOLIO-20260101-OTRA';
+  insertarBuzon(ref, { panelStatus: 'entregado', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z' });
+  const body = { type: 'contact', ref };
+  assert.equal((await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { ...body, reason: 'Solicitud ARCO de cancelación' } })).res.status, 200);
+  // A la copia le queda un mes cuando por fin se desliga el registro del Panel.
+  const pronto = new Date(Date.now() + 30 * 86400_000).toISOString();
+  const envejecer = () => env.DB._db.prepare('UPDATE datos_bloqueados SET vence_at = ?').run(pronto);
+  envejecer();
+  respuesta = { status: 'suprimido', registros: 2, conservados: 0 };
+  let r = await adm('/api/admin/item/panel-supresion', cookie, { method: 'POST', body });
+  assert.deepEqual([r.res.status, r.data.panel.bloqueados], [200, undefined]);
+  let [b] = bloqueados();
+  assert.ok(b.vence_at > '2031' && b.datos !== '{}', 'la copia no vence antes que lo que se acaba de vaciar allá');
+  assert.deepEqual(enviados.map((x) => x.bloquear), [undefined, undefined]);
+  // Y si la copia ya se había borrado: el Panel bloquea, y aquí queda la fecha.
+  env.DB._db.prepare('DELETE FROM datos_bloqueados').run();
+  env.DB._db.prepare("UPDATE contact_messages SET panel_supresion = 'hecho' WHERE reference = ?").run(ref);
+  respuesta = { status: 'suprimido', registros: 2, bloqueados: 1, conservados: 0 };
+  r = await adm('/api/admin/item/panel-supresion', cookie, { method: 'POST', body });
+  assert.deepEqual([r.data.panel.bloqueados, enviados.at(-1).bloquear], [1, true]);
+  [b] = bloqueados();
+  assert.deepEqual([b.motivo, b.datos, b.vence_at], ['arco', '{}', finBloqueo(b.bloqueado_at)]);
+  const { data } = await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie);
+  const { panelSupText } = bandejaPura();
+  assert.match(panelSupText(data.item, data.history), /^Borrado también en el Panel; 1 registro quedó bloqueado en su papelera hasta la fecha que marca allá · /);
+  // Un 409 no mueve la fecha.
+  env.DB._db.prepare("UPDATE contact_messages SET panel_supresion = 'pendiente' WHERE reference = ?").run(ref);
+  envejecer();
+  assert.equal((await adm('/api/admin/item/panel-supresion', cookie, { method: 'POST', body })).res.status, 409);
+  assert.equal(bloqueados()[0].vence_at, pronto);
+});
+
+test('bloqueo: si aquí ya se había borrado la copia, el Panel bloquea en lugar de vaciar y la ficha lo dice', async () => {
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const enviados = [];
+  conectarPanel((url, init) => {
+    if (url !== PANEL_SUPRIMIR_URL) return Response.json({ status: 'creado' });
+    enviados.push(JSON.parse(init.body));
+    return Response.json({ status: 'suprimido', registros: 2, bloqueados: 2, conservados: 0 });
+  });
+  const ref = 'FOLIO-20190101-SINC';
+  insertarBuzon(ref, { panelStatus: 'entregado', createdAt: '2018-01-01T00:00:00.000Z', updatedAt: '2018-01-02T00:00:00.000Z' });
+  await cleanup(env, new Date(Date.now() - 62 * 31 * 86400_000));
+  await cleanup(env, new Date());
+  assert.deepEqual(bloqueados(), []);
+  assert.equal((await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } })).res.status, 200);
+  const [b] = bloqueados();
+  assert.deepEqual([b.motivo, b.datos], ['arco', '{}']);
+  assert.deepEqual(enviados.map((x) => x.bloquear), [true]);
+  const { data } = await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie);
+  assert.deepEqual(data.bloqueo, { hasta: b.vence_at, vacio: true });
+  const { bloqueoText } = bandejaPura();
+  assert.match(bloqueoText(data.bloqueo, data.history, 'arco'), /\. Aquí ya no hay datos\. Lo bloqueado en la papelera del Panel .*dile la fecha más tardía de las dos\.$/);
+  await cleanup(env, new Date(b.vence_at));
+  const fines = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE reference = ? AND action = 'fin del bloqueo' ORDER BY id").all(ref).map((x) => x.detail);
+  assert.deepEqual(fines, ['Terminó el bloqueo: los datos se borraron en definitiva.', 'Terminó el bloqueo de lo que quedó en el Panel; aquí ya no había datos.']);
 });

@@ -26,7 +26,7 @@ millabogados/
 │   ├── index.html             ← Inicio: portada, Firma, Servicios, Método, Equipo, Diferenciadores,
 │   │                            Asesoría virtual (agenda) y Contacto (Buzón Jurídico)
 │   ├── servicios/*.html       ← Corporativo, Civil y Familiar, Laboral y Mercantil, Fiscal, Amparo
-│   ├── aviso-de-privacidad.html (versión 4.4), terminos-y-condiciones.html (versión 1.3), 404.html
+│   ├── aviso-de-privacidad.html (versión 4.5), terminos-y-condiciones.html (versión 1.4), 404.html
 │   ├── bandeja.html           ← Bandeja privada (consultas y citas); no se indexa
 │   ├── assets/site.css        ← Estilos. Los bloques comentados del final («Ajustes…», «Correcciones…»,
 │   │                            «Auditoría de cumplimiento…») mandan sobre el CSS original
@@ -36,8 +36,8 @@ millabogados/
 ├── src/worker.js              ← API pública (/api/config, /api/contact, /api/advisory), cabeceras, redirecciones
 ├── src/constantes.js          ← Versión del Aviso y de la API de Cal.com. El módulo principal sólo puede exportar
 │                                funciones u objetos: un texto exportado ahí impide que el Worker arranque
-├── src/admin.js               ← Bandeja (/api/admin/*), conservación de 12 meses, supresión y entrega al Panel
-├── migrations/0001…0007       ← Esquema D1. Nunca se reescribe una migración aplicada: se agrega otra
+├── src/admin.js               ← Bandeja (/api/admin/*), conservación de 12 meses, bloqueo, supresión y entrega al Panel
+├── migrations/0001…0008       ← Esquema D1. Nunca se reescribe una migración aplicada: se agrega otra
 ├── tests/worker.test.mjs      ← Pruebas (npm test)
 ├── wrangler.jsonc             ← Configuración de Cloudflare (sin secretos)
 ├── docs/CLOUDFLARE.md         ← Arquitectura, secretos, publicación, respaldo, dominio, correo, bandeja, Panel
@@ -153,14 +153,12 @@ documentación de Turnstile (son las que reconoce `TEST_SECRETS` en `src/worker.
 Publicar requiere autorización de Emi (`ia/REGLAS.md`) y, siempre, marcador de D1 y migraciones **antes** del código.
 Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actualizado.
 
-- **Vía recomendada, sin costo:** Cloudflare compila desde GitHub (`docs/CLOUDFLARE.md` › «Publicar con cada push»). La
-  conecta Emi una sola vez. **Desde que esté conectada, cada push a esa rama publica el sitio:** antes de subir, confirma
-  que Emi autorizó ese cambio y que las migraciones ya están aplicadas. Para guardar trabajo sin publicar, usa otra rama.
-- **Alternativa con costo:** el Box «main», hoy sin saldo.
-- Desde una sesión de Claude en la nube no se puede publicar directamente: la subida de los archivos responde 401.
-
-Al 25-dic-2026 la conexión todavía no existe y sigue en línea la versión del 24-dic (Aviso 4.3); la del 25-dic (Aviso
-4.4) está en GitHub.
+- **Desde una sesión de Claude en la nube:** `npm run deploy:nube` (`docs/CLOUDFLARE.md` › «Publicar desde una sesión en la
+  nube de Claude»). Es la vía en uso desde el 25-dic-2026 y no necesita nada de Emi ni tiene costo.
+- **Con cada push (opcional):** Cloudflare compila desde GitHub (`docs/CLOUDFLARE.md` › «Publicar con cada push»). La conecta
+  Emi una sola vez. **Si algún día se conecta, cada push a esa rama publica el sitio:** antes de subir, confirma que Emi
+  autorizó ese cambio y que las migraciones ya están aplicadas.
+- **Desde el Box «main»:** hoy sin saldo; tiene costo.
 
 ## Qué funciona y qué falta
 
@@ -170,7 +168,7 @@ Al 25-dic-2026 la conexión todavía no existe y sigue en línea la versión del
 | Agenda | Funciona en pruebas y en modo local; falta la primera cita real de Emi: días hábiles sin días de descanso obligatorio, horario provisional y confirmación manual. Cal.com al final. |
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: consultas, citas, estados, notas, exportación, supresión ARCO y bitácora. |
-| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada, respondido…) también, en cuanto se publiquen las dos partes. |
+| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada, respondido…) también. |
 | Dominio | `millabogados.mx` pendiente de compra; mientras, `*.workers.dev` con `noindex`. |
 | Datos de la firma | Faltan domicilio, universidad de cada título, cédulas, colegio, precio y fotos (`docs/PENDIENTES.md`). |
 

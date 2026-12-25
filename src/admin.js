@@ -185,7 +185,7 @@ export function avisoSupresionPanel(estado, reference) {
 }
 
 // Registros que el Panel no suprimió porque otro registro del despacho ya los referencia (por ejemplo, un asunto ligado
-// al cliente que se creó desde el folio). El Panel no decide si se conservan: lo decide el despacho con las causas del
+// al cliente que se creó desde el folio) o porque el equipo les adjuntó documentos, que no se borran solos. El Panel no decide si se conservan: lo decide el despacho con las causas del
 // art. 25 LFPDPPP (DOF 20-03-2025; antes art. 26 de la ley de 2010), entre ellas un contrato con la persona que los
 // necesite para cumplirse o una obligación legal. Tarea para pendiente_manual: una línea, sin datos personales.
 // Si no hay causa, se quita allá el vínculo y el titular vuelve a pedir la supresión con «Pedir otra vez al Panel» en el
@@ -195,7 +195,7 @@ export function avisoSupresionPanel(estado, reference) {
 // no se suprimi», «ligad…» y «<k> registros».
 export function pendienteConservados(k, reference) {
   const uno = k === 1;
-  return `Panel de MILLA: ${k} ${uno ? 'registro' : 'registros'} del folio ${reference} no se ${uno ? 'suprimió' : 'suprimieron'} porque ya ${uno ? 'está ligado' : 'están ligados'} a otros registros (por ejemplo, un asunto). Revisa si alguna causa del artículo 25 de la LFPDPPP justifica ${uno ? 'conservarlo' : 'conservarlos'}, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio.`;
+  return `Panel de MILLA: ${k} ${uno ? 'registro' : 'registros'} del folio ${reference} no se ${uno ? 'suprimió' : 'suprimieron'} porque ya ${uno ? 'está ligado' : 'están ligados'} a otros registros (por ejemplo, un asunto) o ${uno ? 'tiene' : 'tienen'} documentos. Revisa si alguna causa del artículo 25 de la LFPDPPP justifica ${uno ? 'conservarlo' : 'conservarlos'}, como un contrato vigente con la persona o una obligación legal: si la hay, dile en la respuesta qué datos se conservan y por qué; si no, quita allá el vínculo (por ejemplo, el cliente en el asunto) y, antes de responderle, que el titular de la bandeja pida otra vez la supresión con «Pedir otra vez al Panel» en este folio. Si tiene documentos, ${papeleraPanel(reference)}.`;
 }
 // Reconoce esa tarea en pendiente_manual (con cualquier cifra), para cambiarla o quitarla cuando el Panel responde otra.
 export const esTareaConservados = (linea, reference) => linea.startsWith('Panel de MILLA: ')
@@ -207,14 +207,15 @@ export function resultadoSupresionPanel(r, reference) {
   const k = r.conservados > 0 ? r.conservados : 0;
   const revision = 'su revisión quedó en los pendientes del folio.';
   if (r.registros) {
-    const hecho = `Datos suprimidos también en el Panel de MILLA (${r.registros} registro${r.registros === 1 ? '' : 's'}).`;
+    const b = r.bloqueados > 0 ? r.bloqueados : 0;
+    const hecho = `Datos suprimidos también en el Panel de MILLA (${r.registros} registro${r.registros === 1 ? '' : 's'}${b ? `; ${b} ${b === 1 ? 'quedó bloqueado' : 'quedaron bloqueados'} en su papelera` : ''}).`;
     if (!k) return hecho;
     return k === 1
-      ? `${hecho} Otro registro del folio no se suprimió porque ya está ligado a otros registros; ${revision}`
-      : `${hecho} Otros ${k} registros del folio no se suprimieron porque ya están ligados a otros registros; ${revision}`;
+      ? `${hecho} Otro registro del folio no se suprimió porque ya está ligado a otros registros o tiene documentos; ${revision}`
+      : `${hecho} Otros ${k} registros del folio no se suprimieron porque ya están ligados a otros registros o tienen documentos; ${revision}`;
   }
-  if (k === 1) return `El Panel de MILLA no suprimió el registro de este folio porque ya está ligado a otros registros; ${revision}`;
-  if (k) return `El Panel de MILLA no suprimió los ${k} registros de este folio porque ya están ligados a otros registros; ${revision}`;
+  if (k === 1) return `El Panel de MILLA no suprimió el registro de este folio porque ya está ligado a otros registros o tiene documentos; ${revision}`;
+  if (k) return `El Panel de MILLA no suprimió los ${k} registros de este folio porque ya están ligados a otros registros o tienen documentos; ${revision}`;
   return 'El Panel de MILLA confirmó que no tiene registros de este folio.';
 }
 
@@ -418,8 +419,12 @@ async function detail(env, url, user) {
     `SELECT a.at, a.action, a.detail, u.name FROM admin_audit a LEFT JOIN admin_users u ON u.id = a.user_id
      WHERE a.item_type = ?1 AND a.reference = ?2 ORDER BY a.at`,
   ).bind(type, reference).all();
+  // De lo bloqueado sólo se dicen las fechas: los datos no salen por ninguna ruta (art. 108 del Reglamento de la LFPDPPP).
+  const bloqueo = item.suppressed_at
+    ? await env.DB.prepare("SELECT vence_at AS hasta, datos = '{}' AS vacio FROM datos_bloqueados WHERE item_type = ?1 AND reference = ?2").bind(type, reference).first()
+    : null;
   await audit(env, user.id, 'consulta', type, reference);
-  return json(200, { item, notes: notes.results || [], history: history.results || [] });
+  return json(200, { item, notes: notes.results || [], history: history.results || [], bloqueo: bloqueo ? { hasta: bloqueo.hasta, vacio: Boolean(bloqueo.vacio) } : null });
 }
 
 async function setStatus(request, env, user, tools) {
@@ -595,6 +600,23 @@ async function setUserActive(request, env, user) {
 const columnasSuprimidas = (type) => `name = 'Datos suprimidos', email = '', phone = '', ${type === 'contact' ? 'message' : 'context'} = '',
   related_parties = '', source = '', ip_hash = '', email_status = NULL${type === 'advisory' ? ', cal_booking_uid = NULL, cal_status = NULL' : ''}`;
 
+// Bloqueo antes de borrar (LFPDPPP, arts. 2-III, 10 y 24; Reglamento, arts. 107 y 108): lo que se retira del folio pasa
+// a datos_bloqueados, donde nadie lo consulta ni lo usa, y el cron lo borra al vencer. Dura lo que tarda en prescribir la
+// facultad de la autoridad para sancionar (cinco años, art. 79 de la LFPA, supletoria según el art. 4 de la LFPDPPP), que
+// también cubre los dos años de la acción civil por daños (art. 1934 del CCF). Si cambia, cambia también el Aviso (sección 06).
+export const BLOQUEO_MESES = 60;
+export function finBloqueo(desde) {
+  const d = new Date(desde);
+  d.setUTCMonth(d.getUTCMonth() + BLOQUEO_MESES);
+  return d.toISOString();
+}
+// Lo que se bloquea: lo mismo que vacía columnasSuprimidas, menos la huella de conexión (se borra a las 24 horas) y el
+// estado de los correos, que no hacen falta para responder por el tratamiento, más las notas internas.
+const datosBloqueados = (type) => `json_object('name', name, 'email', email, 'phone', phone, '${type === 'contact' ? 'message' : 'context'}', ${type === 'contact' ? 'message' : 'context'},
+  'related_parties', related_parties, 'source', source${type === 'advisory' ? ", 'cal_booking_uid', cal_booking_uid" : ''},
+  'notas', json((SELECT json_group_array(json_object('at', n.created_at, 'user_id', n.user_id, 'body', n.body)) FROM admin_notes n
+    WHERE n.item_type = '${type}' AND n.reference = ${TABLE[type]}.reference)))`;
+
 export const TIPO_PANEL = { contact: 'buzon', advisory: 'cita' };
 // Motivo que recibe el Panel en POST /api/intake/suprimir. Es fijo y no lleva el motivo escrito en la bandeja: queda en
 // la bitácora del Panel después de la supresión y no debe repetir datos de la persona. Sólo la cancelación ARCO llega
@@ -604,31 +626,30 @@ export const MOTIVO_PANEL = 'Supresión de datos personales registrada en la ban
 const correosPendientes = (emailStatus, reference) => (emailStatus && /sent/.test(emailStatus)
   ? `Borra del buzón de la firma los correos con el folio ${reference}.`
   : `Si recibiste correos con el folio ${reference}, bórralos del buzón de la firma.`);
-// Lo que la supresión automática en el Panel no alcanza: sólo vacía lo que el sitio creó desde el folio. Lo registrado a
-// mano allá se suprime en el Panel de MILLA: «Borrar» lo manda a la papelera y, en Ajustes › Papelera, «Suprimir datos» lo
-// vacía. Ese botón sólo lo ven las cuentas «Titular» y «Administrador» del Panel (el rol owner se muestra allá como
-// «Administrador»), y sólo mientras la conexión con el sitio está activa (secreto compartido de 32 caracteres o más e
-// INTAKE_FIRM_ID): con la conexión apagada (error:503) no aparece. Aparece aunque otro registro fuera de la papelera
-// dependa del que se quiere suprimir, pero entonces el Panel no suprime nada y dice cuántos registros ligados hay que
-// mover o borrar antes (lib/suprimir-registro.ts del Panel).
-const PAPELERA_PANEL = 'bórralo allá y, en Ajustes › Papelera, usa «Suprimir datos» (lo ven las cuentas «Titular» y «Administrador» del Panel mientras la conexión con el sitio esté activa); «Borrar» por sí solo no suprime';
-const recordatorioPanel = (reference) => `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${reference}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si hay que suprimirlo, ${PAPELERA_PANEL}. Esa opción suprime registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`;
+// Lo que la supresión automática en el Panel no alcanza: sólo actúa en lo que el sitio creó desde el folio, si no está
+// ligado ni tiene documentos (lo vacía o, si el equipo lo editó, lo bloquea). Lo demás se bloquea allá a mano antes de
+// suprimirlo: al borrarlo con el motivo «Bloqueo FOLIO-…», la papelera lo deja a la vista sólo de las cuentas «Titular» y «Administrador» (el rol owner se muestra allá como «Administrador»), dice
+// la fecha en que termina el bloqueo y desde ese día «Suprimir datos» lo vacía (blockedUntil y suppressRecord en
+// lib/suprimir-registro.ts del Panel). Si otro registro depende de él, el Panel no lo borra y dice cuántos hay que mover o
+// borrar antes.
+const papeleraPanel = (reference) => `bórralo allá con el motivo «Bloqueo ${reference}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos»`;
+const recordatorioPanel = (reference) => `La supresión en el Panel de MILLA sólo alcanza lo que el sitio creó desde el folio ${reference}: revisa allá lo que el equipo haya registrado aparte con los datos de esta persona (asuntos, tareas, notas o documentos) y, si no hay motivo para conservarlo, ${papeleraPanel(reference)}. Eso alcanza registros completos: un documento o un dato dentro de un registro que se conserva no se puede quitar desde la pantalla del Panel; pídeselo a quien le da mantenimiento.`;
 // El Panel rechazó la entrega (400 o 413) y la bandeja pidió registrarlo a mano (con el folio en sus notas).
-const recordatorioRechazado = (reference) => `El Panel de MILLA no aceptó el folio ${reference} y la bandeja pidió registrarlo a mano: si se registró, ${PAPELERA_PANEL}.`;
+const recordatorioRechazado = (reference) => `El Panel de MILLA no aceptó el folio ${reference} y la bandeja pidió registrarlo a mano: si se registró, ${papeleraPanel(reference)}.`;
 // La supresión por plazo no se propaga al Panel (ver suprimirPorPlazo), pero lo que llegó allá tampoco se queda sin
 // revisar: el despacho decide si sigue siendo necesario (art. 10 LFPDPPP). No empieza con «Panel de MILLA: » para no
 // confundirse con la tarea de los registros conservados. src/worker.js la usa también cuando una entrega llega allá
 // mientras el plazo suprime el folio, sin repetirla.
-export const revisionPlazoPanel = (reference) => `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${reference}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, ${PAPELERA_PANEL}.`;
+export const revisionPlazoPanel = (reference) => `En el Panel de MILLA puede seguir lo que llegó o se registró desde el folio ${reference}: revisa si todavía es necesario (por ejemplo, si la persona ya es cliente) y, si no, ${papeleraPanel(reference)}.`;
 
-// Supresión de un folio en una sola sentencia: vacía los datos personales, cierra el folio (el buzón queda
+// Supresión de un folio: bloquea los datos (datosBloqueados) y, en una sola sentencia, vacía los datos personales, cierra el folio (el buzón queda
 // «Archivado»; una cita «Por confirmar» o «Confirmada» queda «Cancelada», según el estado que tenga en ese instante),
 // anota el tipo ('arco' o 'plazo') y deja en pendiente_manual lo que falta a mano (`manual`, una tarea por línea, sin
 // datos personales). Sólo la cancelación ARCO se propaga al Panel: si el folio llegó o pudo llegar allá, deja
 // panel_supresion = 'pendiente' y agrega a lo manual `panel.alcanzado`; si el Panel lo rechazó, `panel.rechazado`.
 // Todo se evalúa con el panel_status del momento de la escritura, así tampoco se escapa una entrega que terminó justo
 // antes. `condicion` (con sus parámetros desde ?7) restringe la escritura. Devuelve null si no se suprimió nada.
-// La fila, sus notas y su entrada en la bitácora van en un solo lote (env.DB.batch: una transacción de D1 que cuenta como
+// Los datos bloqueados, la fila, sus notas y su entrada en la bitácora van en un solo lote (env.DB.batch: una transacción de D1 que cuenta como
 // una consulta frente al tope por invocación). Si algo falla, no queda nada a medias: ni un folio suprimido con las notas
 // intactas, ni uno sin su entrada en la bitácora, y el reintento (o la siguiente corrida del cron) lo vuelve a intentar.
 // `bitacora`: { usuario, accion, texto, siPanel, falta }; el detalle es texto + (siPanel si el folio llegó o pudo llegar
@@ -640,9 +661,15 @@ async function suprimirFila(env, type, reference, at, { tipo, manual, panel = nu
     ? `, panel_supresion = CASE WHEN ${PANEL_ALCANZADO_SQL} THEN 'pendiente' ELSE panel_supresion END,
        panel_supresion_at = CASE WHEN ${PANEL_ALCANZADO_SQL} THEN ?1 ELSE panel_supresion_at END`
     : '';
-  // Las sentencias 2 a 4 sólo actúan si la 1 suprimió el folio en esta llamada (suppressed_at = at). La bitácora, además,
-  // no repite la acción si ya existe: un folio se suprime una sola vez.
-  const [done, , , leida] = await env.DB.batch([
+  // La primera copia lo que la segunda vacía, con la misma condición. Las siguientes sólo actúan si la segunda suprimió el
+  // folio en esta llamada (suppressed_at = at). La bitácora, además, no repite la acción si ya existe: un folio se suprime
+  // una sola vez.
+  const [, done, , , leida] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO datos_bloqueados (item_type, reference, motivo, bloqueado_at, vence_at, datos)
+       SELECT ?3, reference, ?4, ?1, ?5, ${datosBloqueados(type)}
+       FROM ${tabla} WHERE reference = ?2 AND suppressed_at IS NULL${condicion}`,
+    ).bind(at, reference, type, tipo, finBloqueo(at), ...(args.length ? [null, ...args] : [])),
     env.DB.prepare(
       `UPDATE ${tabla} SET ${columnasSuprimidas(type)}, status = ${cerrado}, suppressed_at = ?1, updated_at = ?1,
          supresion_tipo = ?3,
@@ -708,7 +735,8 @@ export function limpiarMotivo(motivo, row) {
 }
 
 // Supresión de datos personales (cancelación ARCO): sólo el titular. Conserva el folio, las fechas y la
-// bitácora; borra nombre, contacto, relato, personas relacionadas, origen y huella de conexión, y vacía las notas.
+// bitácora; retira nombre, contacto, relato, personas relacionadas, origen y notas, que quedan bloqueados hasta
+// finBloqueo, y borra la huella de conexión.
 // Si el folio llegó (o pudo llegar) al Panel de MILLA, lo pide también allá en el acto; si el Panel no lo confirma, el
 // cron lo reintenta cada hora. Lo que el sistema no alcanza (correos, Cal.com si falló, lo que el equipo registró aparte
 // en el Panel y lo que el Panel conservó por estar ligado a otros registros) queda en la respuesta, en la bitácora y en
@@ -764,14 +792,16 @@ async function pedirSupresionAlPanel(env, type, reference, tools, supresion, man
   if (panel?.conservados > 0) pendientes.push(pendienteConservados(panel.conservados, reference));
   const aviso = avisoSupresionPanel(estado, reference);
   if (aviso) pendientes.push(aviso);
-  return json(200, { ok: true, pendientes, panel: { supresion: estado, registros: panel?.registros ?? null, conservados: panel?.conservados ?? null } });
+  return json(200, { ok: true, pendientes, panel: { supresion: estado, registros: panel?.registros ?? null, conservados: panel?.conservados ?? null, ...(panel?.bloqueados ? { bloqueados: panel.bloqueados } : {}) } });
 }
 
 // Cancelación ARCO que llega cuando el plazo de conservación ya suprimió el folio aquí. La supresión por plazo no toca el
 // Panel, pero la cancelación sí debe alcanzar lo que el sitio creó allá desde el folio (Aviso de Privacidad, sección 06: «no
 // esperamos ningún plazo»). Aquí ya no queda nada que borrar: el folio pasa a supresion_tipo = 'arco', la cancelación queda
 // en la bitácora con su motivo y, si el folio llegó o pudo llegar al Panel, se pide allá como cualquier cancelación ARCO
-// (después, «Pedir otra vez al Panel» también sirve). La tarea de revisión del plazo (revisionPlazoPanel), que pregunta si
+// (después, «Pedir otra vez al Panel» también sirve). Como allá los datos siguieron en uso hasta hoy, el bloqueo cuenta desde
+// hoy: se alarga el de la copia de aquí y ésa es la fecha que se le dice a la persona. Si aquí el bloqueo ya había terminado
+// y no queda copia, la fila va sin datos y el Panel bloquea en lugar de vaciar (`bloquear`, suprimirEnPanel). La tarea de revisión del plazo (revisionPlazoPanel), que pregunta si
 // lo de allá sigue siendo necesario, se cambia por la de una cancelación: lo registrado aparte (recordatorioPanel) o, si el
 // Panel rechazó el folio, lo registrado a mano (recordatorioRechazado). Las demás tareas no cambian. Un solo lote,
 // condicionado a lo leído: si el folio cambió mientras tanto, nada se escribe.
@@ -798,6 +828,11 @@ async function cancelarTrasPlazo(env, user, type, reference, reason, row, tools)
       `INSERT INTO admin_audit (at, user_id, action, item_type, reference, detail)
        SELECT ?1, ?2, 'cancelación ARCO', ?3, reference, ?4 FROM ${tabla} WHERE reference = ?5 AND supresion_tipo = 'arco' AND updated_at = ?1`,
     ).bind(at, user.id, type, detalle, reference),
+    ...(tarea ? [env.DB.prepare(
+      `INSERT INTO datos_bloqueados (item_type, reference, motivo, bloqueado_at, vence_at, datos)
+       SELECT ?1, reference, 'arco', ?2, ?3, '{}' FROM ${tabla} WHERE reference = ?4 AND supresion_tipo = 'arco' AND updated_at = ?2
+       ON CONFLICT (item_type, reference) DO UPDATE SET motivo = 'arco', vence_at = excluded.vence_at`,
+    ).bind(type, at, finBloqueo(at), reference)] : []),
   ]);
   if (!cambio?.meta?.changes) {
     const ahora = await env.DB.prepare(`SELECT supresion_tipo, panel_supresion FROM ${tabla} WHERE reference = ?1`).bind(reference).first();
@@ -823,7 +858,7 @@ async function motivoSinRepedir(env, type, reference) {
   if (!row.suppressed_at || row.supresion_tipo !== 'arco') return 'Sólo se puede pedir otra vez en un folio suprimido por cancelación ARCO.';
   if (row.panel_supresion == null) {
     return String(row.panel_status || '').startsWith('rechazado:')
-      ? `El Panel de MILLA no aceptó este folio, así que el sitio no tiene nada que pedirle: si se registró a mano allá, ${PAPELERA_PANEL}.`
+      ? `El Panel de MILLA no aceptó este folio, así que el sitio no tiene nada que pedirle: si se registró a mano allá, ${papeleraPanel(reference)}.`
       : 'Este folio no llegó al Panel de MILLA: allá no hay nada que suprimir.';
   }
   if (row.panel_supresion === 'hecho') return 'Otra petición al Panel acaba de terminar: vuelve a abrir el folio para ver el resultado.';
@@ -838,6 +873,8 @@ async function motivoSinRepedir(env, type, reference) {
 // allá el vínculo de un registro que conservó por estar ligado (pendienteConservados). Es lo mismo que la receta del Box
 // de docs/CLOUDFLARE.md, pero llama al Panel en el acto. La llamada es idempotente: lo ya suprimido no cambia, y la tarea
 // de los conservados se actualiza o se quita según lo que responda el Panel. La interfaz no sustituye esta comprobación.
+// Lo que el Panel conservó siguió en uso hasta hoy: como en cancelarTrasPlazo, el bloqueo vuelve a contar desde hoy, antes
+// de llamar al Panel, para que la copia de aquí no venza antes que lo que allá se vacíe.
 async function repedirSupresionPanel(request, env, user, tools) {
   if (user.role !== 'titular') throw new AdminError(403, 'Sólo el titular puede pedir otra vez la supresión en el Panel.');
   const d = await body(request);
@@ -854,6 +891,11 @@ async function repedirSupresionPanel(request, env, user, tools) {
        SELECT ?1, ?3, 'Panel de MILLA', ?4, reference, 'Supresión pedida otra vez al Panel desde la bandeja.'
        FROM ${TABLE[type]} WHERE reference = ?2 AND panel_supresion = 'pendiente' AND panel_supresion_at = ?1`,
     ).bind(at, reference, user.id, type),
+    env.DB.prepare(
+      `INSERT INTO datos_bloqueados (item_type, reference, motivo, bloqueado_at, vence_at, datos)
+       SELECT ?1, reference, 'arco', ?2, ?3, '{}' FROM ${TABLE[type]} WHERE reference = ?4 AND panel_supresion = 'pendiente' AND panel_supresion_at = ?2
+       ON CONFLICT (item_type, reference) DO UPDATE SET vence_at = excluded.vence_at`,
+    ).bind(type, at, finBloqueo(at), reference),
   ]);
   if (!marcada?.meta?.changes) throw new AdminError(409, await motivoSinRepedir(env, type, reference));
   let panel = { estado: 'pendiente', registros: null, conservados: null };
@@ -865,7 +907,7 @@ async function repedirSupresionPanel(request, env, user, tools) {
   if (panel.conservados > 0) pendientes.push(pendienteConservados(panel.conservados, reference));
   const aviso = avisoSupresionPanel(panel.estado, reference);
   if (aviso) pendientes.push(aviso);
-  return json(200, { ok: true, pendientes, panel: { supresion: panel.estado, registros: panel.registros ?? null, conservados: panel.conservados ?? null } });
+  return json(200, { ok: true, pendientes, panel: { supresion: panel.estado, registros: panel.registros ?? null, conservados: panel.conservados ?? null, ...(panel.bloqueados ? { bloqueados: panel.bloqueados } : {}) } });
 }
 
 // Pendientes manuales de las supresiones (ARCO y plazo): la lista para la bandeja, sin datos personales.
@@ -911,7 +953,7 @@ export const ESTADOS_CERRADOS = {
   advisory: ['cancelled', 'rejected', 'completed', 'no_show'],
 };
 // Folios por tipo en cada corrida. El cron hace todo en una invocación, y en Workers Free D1 admite 50 consultas por
-// invocación (1000 en Workers Paid): la limpieza usa a lo más 3 + 2 × PLAZO_LOTE (cada supresión es un lote, que cuenta
+// invocación (1000 en Workers Paid): la limpieza usa a lo más 4 + 2 × PLAZO_LOTE (cada supresión es un lote, que cuenta
 // como una), y deja el resto a los reintentos del Panel. Si aun así se pasa del tope, ningún folio queda a medias.
 const PLAZO_LOTE = 10;
 export function limiteConservacion(at) {
@@ -985,9 +1027,33 @@ async function suprimirPorPlazo(env, at) {
 const notasSinSuprimir = (type) => `(item_type = '${type}' AND EXISTS (SELECT 1 FROM ${TABLE[type]} t
   WHERE t.reference = admin_notes.reference AND t.suppressed_at IS NOT NULL))`;
 
+// Fin del bloqueo: borra en definitiva lo que ya venció y lo anota en la bitácora de cada folio, como constancia de que se
+// cumplió el plazo (art. 39 del Reglamento de la LFPDPPP). Si el folio estuvo en el Panel, deja la tarea de vaciar lo que
+// se bloqueó allá en la papelera. Todo o nada: un solo lote.
+async function borrarBloqueados(env, at) {
+  const ahora = at.toISOString();
+  const tarea = (type) => env.DB.prepare(
+    `UPDATE ${TABLE[type]} SET pendiente_manual = COALESCE(pendiente_manual || char(10), '')
+       || 'Terminó el bloqueo de este folio. En el Panel de MILLA, revisa en Ajustes › Papelera lo borrado con el motivo «Bloqueo ' || reference
+       || '»: desde la fecha que marca ahí, usa «Suprimir datos».'
+     WHERE (${PANEL_ALCANZADO_SQL} OR substr(panel_status, 1, 10) = 'rechazado:')
+       AND reference IN (SELECT reference FROM datos_bloqueados WHERE item_type = '${type}' AND vence_at <= ?1)`,
+  ).bind(ahora);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO admin_audit (at, user_id, action, item_type, reference, detail)
+       SELECT ?1, NULL, 'fin del bloqueo', item_type, reference,
+              CASE WHEN datos = '{}' THEN 'Terminó el bloqueo de lo que quedó en el Panel; aquí ya no había datos.' ELSE 'Terminó el bloqueo: los datos se borraron en definitiva.' END
+       FROM datos_bloqueados WHERE vence_at <= ?1`,
+    ).bind(ahora),
+    tarea('contact'), tarea('advisory'),
+    env.DB.prepare('DELETE FROM datos_bloqueados WHERE vence_at <= ?1').bind(ahora),
+  ]);
+}
+
 // Limpieza cada hora (cron): huellas de conexión de más de 23 h (así ninguna dura más de 24 h, también en los intentos
-// de acceso), intentos de acceso de más de 30 días, sesiones vencidas, notas de folios suprimidos y supresión por plazo
-// de conservación. Lo fijo va en un solo lote: una consulta frente al tope por invocación.
+// de acceso), intentos de acceso de más de 30 días, sesiones vencidas, notas de folios suprimidos, datos cuyo bloqueo ya
+// venció y supresión por plazo de conservación. Lo fijo va en un solo lote: una consulta frente al tope por invocación.
 export async function cleanup(env, at = new Date()) {
   const day = new Date(at.getTime() - 23 * 3600_000).toISOString();
   const month = new Date(at.getTime() - 30 * 24 * 3600_000).toISOString();
@@ -1000,6 +1066,7 @@ export async function cleanup(env, at = new Date()) {
     env.DB.prepare(`UPDATE admin_notes SET body = '[nota suprimida]' WHERE body != '[nota suprimida]'
       AND (${notasSinSuprimir('contact')} OR ${notasSinSuprimir('advisory')})`),
   ]);
+  await borrarBloqueados(env, at);
   await suprimirPorPlazo(env, at);
 }
 
