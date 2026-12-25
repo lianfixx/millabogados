@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · sitio publicado con el Aviso 4.5, los Términos 1.4 y el bloqueo de datos
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Hazlo tú de manera perfecta».
+- Cambio: ninguno en el código. Se aplicó la migración 0008 en la base (con marcador de Time Travel antes) y se publicó el commit 104995f con `npm run deploy:nube`, después de `panel-milla`.
+- Archivos: `CHANGELOG.md`.
+- Verificación en línea: los 36 archivos responden; en 8 páginas sólo cambia la dirección del sitio, que se ajusta mientras no haya dominio. Inicio, servicios, legales y 404 cargan bien en Chromium, en tamaño de Mac y de iPhone. La bandeja pide sesión. La primera corrida del cron con el código nuevo (23:07 UTC) terminó bien. La tabla nueva está vacía: no había nada que bloquear.
+- Pendiente: (Emi) lo de `docs/PENDIENTES.md`. Falta la prueba de una persona con la verificación de Cloudflare.
+
 ## 2026-12-25 · los datos cancelados se bloquean 5 años antes de borrarse (Aviso 4.5, Términos 1.4)
 
 - Agente: Claude Code (sesión en la nube)
