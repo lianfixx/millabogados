@@ -2,6 +2,16 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · DESIGN.md: el sistema de diseño de MILLA ABOGADOS
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Antes de los cambios, hazme el design.md de MILLA ABOGADOS».
+- Cambio: `DESIGN.md` reúne la identidad del sitio con sus valores reales (color, letra, medidas, vidrio, movimiento, voz y componentes) y las reglas nuevas que pidió Emi: sin iconos, secciones que caben en una pantalla, subpáginas para Áreas de atención y Diferenciadores, asesoría en tres preguntas y un solo Buzón Jurídico. El sitio todavía no cambia.
+- Cambia una decisión previa: el 30 de noviembre Emi pidió conservar las flechas «↗»; el 25 de diciembre pidió quitar los iconos. Vale lo último y las flechas se van con ellos.
+- Archivos: `DESIGN.md`, `CHANGELOG.md`.
+- Verificación: el revisor del formato abierto DESIGN.md (versión alpha, CLI 0.5.0) → 0 errores y 0 avisos, incluido el contraste de cada componente. Contrastes medidos aparte: el menor es 4.82:1.
+- Pendiente: aplicar el rediseño siguiendo este archivo.
+
 ## 2026-12-25 · sitio publicado con el Aviso 4.5, los Términos 1.4 y el bloqueo de datos
 
 - Agente: Claude Code (sesión en la nube)
