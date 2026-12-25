@@ -6,7 +6,8 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 
 0. **Publicar la versión nueva.** El Box se quedó sin saldo el 25-dic y desde una sesión en la nube no se pueden subir
    los archivos del sitio. La versión nueva (Aviso 4.4, Términos 1.3 y todo lo de la auditoría) está en GitHub, junto
-   con la parte del Panel de MILLA que recibe el estado de los folios. Dos vías:
+   con la parte del Panel de MILLA que recibe el estado de los folios, y la base ya está preparada (migración 0007). Dos
+   vías:
    - **Sin costo, la recomendada:** conectar una vez los dos Workers con GitHub desde el panel de Cloudflare
      (`docs/CLOUDFLARE.md` › «Publicar sin el Box»). Después, cada cambio probado se publica solo.
    - Recargar el Box, que tiene costo.

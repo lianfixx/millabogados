@@ -2,6 +2,19 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · migración 0007 aplicada en producción y publicación sin variables que capturar
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «revisa que se cumpla con todo lo que te dije anteriormente palabra por palabra de manera perfecta» y «continúa».
+- Cambios:
+  - Producción: migración 0007 aplicada. Sólo agrega columnas e índices; antes se guardó un marcador de Time Travel y la base tenía 0 mensajes y 0 citas. El código publicado (8eebfdd) no la usa.
+  - `docs/CLOUDFLARE.md`: el Panel se compila con un solo comando (`npm run build:milla`), sin variables que capturar en Cloudflare. `docs/PENDIENTES.md`: la base ya está preparada.
+- Archivos: `docs/CLOUDFLARE.md`, `docs/PENDIENTES.md`, este registro.
+- Verificación: `wrangler d1 migrations list` → nada pendiente en `millabogados` ni en `panel-milla`; las cuatro columnas y los dos índices existen. En línea, sólo lectura: portada, Fiscal, Aviso, Términos, bandeja, `/api/config` y los horarios → 200; una dirección inexistente → 404.
+- Pendiente:
+  - (Emi) Conectar los dos Workers con GitHub en Cloudflare o recargar el Box.
+  - (Claude) Publicar `panel-milla` y después el sitio, y comprobar en línea.
+
 ## 2026-12-25 · tercera verificación: 36 hallazgos menores resueltos y una vía para publicar sin el Box
 
 - Agente: Claude Code (sesión en la nube)
