@@ -84,7 +84,7 @@ spacing:
   lg: 48px
   xl: 72px
   seccion-telefono: 76px
-  seccion-escritorio: 116px
+  seccion-escritorio: 104px
   ancho-maximo: 1248px
   zona-tactil: 48px
 motion:
@@ -154,6 +154,9 @@ components:
   opcion-elegida:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
+  opcion-elegida-noche:
+    backgroundColor: "{colors.surface-alta}"
+    textColor: "{colors.on-surface}"
   campo:
     backgroundColor: "{colors.surface-alta}"
     textColor: "{colors.on-surface}"
@@ -248,7 +251,7 @@ frase completa nunca va en mayúsculas. Sin cursivas dentro de los titulares y s
 ## Layout
 
 - Ancho máximo de contenido: 1248 px. Margen lateral fluido: `clamp(24px, 6vw, 96px)`.
-- Aire vertical por sección: 116 px en computadora y 76 px en teléfono.
+- Aire vertical por sección: 104 px en computadora y 76 px en teléfono.
 - La composición es asimétrica: titular a un lado, contenido al otro. Se evita la fila de tarjetas iguales.
 - Las listas se separan con líneas de 1 px, no con cajas.
 - Orden del inicio: Inicio, Firma, Áreas de atención, Método de trabajo, Equipo, Diferenciadores, Asesoría virtual y
@@ -262,8 +265,9 @@ frase completa nunca va en mayúsculas. Sin cursivas dentro de los titulares y s
 | Diferenciadores | Cuatro líneas | `/diferenciadores`: qué significa cada uno, cómo lo notas y qué no hacemos |
 | Un área concreta | Su nombre y su enlace | `/servicios/<área>` |
 
-Alturas de referencia: ninguna sección del inicio pasa de 960 px en computadora (1440 px de ancho). En teléfono, los
-formularios no pasan de dos pantallas y media.
+Alturas de referencia: ninguna sección del inicio pasa de 960 px en computadora (1440 px de ancho), con dos excepciones:
+el Buzón y la tercera pregunta de la asesoría llevan el aviso de privacidad que pide la ley y pueden llegar a 1,150 px. En
+teléfono, ningún formulario pasa de dos pantallas.
 
 ## Elevation & Depth
 
@@ -320,7 +324,8 @@ El movimiento explica o confirma. Si no hace ninguna de las dos cosas, se quita.
 - En la portada, sus cinco piezas llegan separadas y encuentran su equilibrio una sola vez. Después sólo responden al
   puntero, con giros de unos cuantos grados.
 - En Método de trabajo cuenta la historia: dispersa (Escuchamos), alineada (Diagnosticamos), con estructura (Diseñamos) y
-  en equilibrio (Acompañamos). Avanza con el desplazamiento o al elegir un paso.
+  en equilibrio (Acompañamos). Avanza con el desplazamiento o al elegir un paso. En el teléfono se queda bajo el
+  encabezado y cambia con el paso que se está leyendo.
 - Es la misma escultura en los dos lugares: un solo lienzo que se muda. Dibuja únicamente cuando se ve y cuando algo
   cambia.
 
@@ -332,8 +337,8 @@ El movimiento explica o confirma. Si no hace ninguna de las dos cosas, se quita.
 - Botones: cambio de tono en 220 ms y la onda al hacer clic.
 
 **Límites:** nada en bucle, nada que secuestre el desplazamiento, ninguna sección alargada para animar. Sólo se animan
-`transform` y `opacity`. Con «Reducir movimiento», ahorro de datos o sin WebGL se ve la escultura dibujada, quieta y
-completa. three.js se descarga después de que la página ya se puede leer y usar.
+`transform` y `opacity`. Con «Reducir movimiento», ahorro de datos o sin tarjeta gráfica se ve una imagen fija de
+la misma escultura, completa. three.js se descarga después de que la página ya se puede leer y usar.
 
 ## Voice & Content Strategy
 
@@ -345,7 +350,8 @@ completa. three.js se descarga después de que la página ya se puede leer y usa
   «Haz clic aquí».
 - **Palabras de la casa:** «asunto» (no «caso de éxito»), «Buzón Jurídico», «Asesoría virtual», «Abogada Titular»,
   «Socio Director», «folio». «Consulta» es lo que se agenda; «videollamada», el medio.
-- **Fechas y horas:** «martes 29 de diciembre, 11:00», siempre con «hora de la Ciudad de México» una vez por pantalla.
+- **Fechas y horas:** «martes 29 de diciembre, 11:00», siempre con «hora de la Ciudad de México» una vez por pantalla
+  («hora de CDMX» donde el renglón es corto).
 - **Errores:** qué pasó y qué hacer. Los datos escritos nunca se pierden.
 - **Estados:** cargando, vacío, error y listo se escriben antes de programar la pantalla.
 - **Lo legal se dice completo, una vez y en su lugar:** aviso simplificado junto a la casilla y enlace al integral.
@@ -362,24 +368,29 @@ completa. three.js se descarga después de que la página ya se puede leer y usa
 enfocarlo, el panel de vidrio muestra una frase y sus temas. En teléfono, la frase va bajo el nombre y no hay panel.
 
 **Escultura y pasos del método.** La escultura a un lado y los cuatro pasos al otro. Cada paso dice qué hacemos nosotros y
-qué nos toca de ti. El paso activo va en tinta completa y los demás bajan de tono sin perder legibilidad.
+qué te toca a ti. El paso activo va en tinta completa y los demás cambian a un tono más claro que todavía se lee
+(4.5:1); nunca se bajan con transparencia.
 
 **Asesoría virtual.** Un panel, tres preguntas, una a la vez:
 
 1. ¿Qué necesitas? La respuesta decide quién atiende; la persona no tiene que saberlo.
-2. ¿Cuándo te queda bien? Sólo se muestran días y horas que se pueden pedir.
+2. ¿Cuándo te queda bien? Sólo se muestran días y horas que se pueden pedir: ocho días al principio y «Más fechas».
 3. ¿A dónde te confirmamos? Nombre, correo y unas líneas de contexto.
 
-Arriba queda lo ya elegido, con «Cambiar». Se puede volver sin perder nada.
+Arriba queda lo ya elegido, con «Cambiar». Se puede volver sin perder nada. Quien no conoce su materia, o trae una que no
+está en la lista, elige «Otra o no lo sé».
 
 **Buzón Jurídico.** Un solo bloque de contacto: a la izquierda, WhatsApp, llamada y correo como líneas de texto; a la
 derecha, el mensaje escrito. Los campos que casi nadie usa aparecen sólo cuando hacen falta.
 
-**Opciones.** Botones de texto de 48 px o más. La elegida se llena de azul marino. Se anuncian como elegidas a los lectores
-de pantalla.
+**Opciones.** Botones de texto de 48 px o más. La elegida se llena de azul marino; sobre fondo oscuro, de marfil con
+texto azul. Se anuncian como elegidas a los lectores de pantalla.
 
 **Campos.** Etiqueta visible siempre, línea inferior, 16 px en teléfono para que iPhone no acerque la pantalla. El error
 va debajo, en palabras.
+
+**Folio y errores de envío.** Quedan a media pantalla y reciben el foco. Mientras se registra una cita no se puede cambiar
+lo elegido: se confirma exactamente lo que se envió.
 
 **Barra del teléfono.** «Agendar consulta» y «WhatsApp», en texto. Se oculta donde ya hay un formulario.
 

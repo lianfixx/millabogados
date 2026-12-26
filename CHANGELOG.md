@@ -2,6 +2,31 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · rediseño: sin iconos, inicio a la mitad de largo, escultura en 3D, asesoría en tres preguntas y un solo Buzón
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «1.- Quítame los iconos… 3.- “Áreas de atención” está bien, me gusta. Pero muy largo… 4.- Método de trabajo está bien, pero puede aún mejorar 5.- Lo mismo de lo 3 pero para “Diferenciadores” 6.- Está larguísima el apartado de “Asesoría Virtual”… 7.- Buzón Jurídico y Canal Directo simplificado e unificado en uno mismo», con three.js, motion graphics y liquid glass bien aplicados. El punto 2 es `DESIGN.md`, en la entrada de abajo.
+- Cambios:
+  - Iconos: fuera flechas «↗», signos y dibujos; todo se dice con palabras («Menú», «Cerrar», «WhatsApp», «Correo», «Llamada»).
+  - Áreas de atención: en el inicio, un índice de cinco nombres con un panel de vidrio que muestra el enfoque de cada una. El detalle vive en la página nueva `/servicios`, con la guía «Si te pasa esto, empieza aquí». Los temas de Corporativo se dicen con los textos claros de su propia página.
+  - Método de trabajo: la escultura se arma con los cuatro pasos y cada paso dice qué te toca a ti. En el teléfono la escultura acompaña al paso que se lee.
+  - Diferenciadores: cuatro líneas en el inicio y página nueva `/diferenciadores` (qué significa cada uno, cómo lo notas y qué no hacemos). «Una firma cercana por diseño» pasa a «Tratas directamente con quien lleva tu asunto».
+  - Asesoría virtual: tres preguntas, una a la vez (qué necesitas, cuándo y a dónde te confirmamos). La respuesta decide quién atiende; sólo se muestran días y horas que se pueden pedir.
+  - Buzón Jurídico y Canal directo: un solo bloque. Los campos que casi nadie usa aparecen sólo cuando hacen falta.
+  - «Equilibrio 01» es ahora una escultura en 3D con three.js, que se descarga cuando la página ya se puede usar. Con movimiento reducido, ahorro de datos o sin tarjeta gráfica queda su imagen fija.
+  - Vidrio con canto de luz y refracción donde el navegador la permite; en los demás, desenfoque. Titulares que suben, una vez.
+  - Las cinco páginas de área usan las mismas líneas y tamaños.
+  - Avisos simplificados del Buzón y de la agenda: dicen para qué se guarda el canal de llegada y la salida para quien no acepta la transferencia a Cloudflare. El tratamiento de datos no cambia y el Aviso sigue en 4.5.
+  - Agenda y Buzón: el folio y los errores quedan a la vista y con el foco; la cita que se confirma es la que se envió aunque se toque «Cambiar» a medio registro; si la consulta de horarios no responde en 12 s se ofrece reintentar.
+- Cambia una decisión previa: el 30 de noviembre Emi pidió conservar las flechas; vale lo pedido el 25 de diciembre.
+- Sin cambios: `src/`, la base, `wrangler.jsonc`, los Términos y el Aviso.
+- Dependencias de desarrollo: three.js y esbuild, sólo para compilar la escultura (`npm run build:escultura`). El archivo compilado no se guarda en el repositorio: el freno de secretos confunde tres constantes matemáticas de three.js con números de tarjeta. El freno sigue igual; `dev`, `check`, `deploy` y `deploy:nube` compilan la escultura antes de empezar.
+- Archivos: `public/` (inicio, `servicios.html` y `diferenciadores.html` nuevas, páginas de área, legales, 404, `assets/`, `media/`, `sitemap.xml`), `tools/escultura/`, `server.mjs` (vista previa: rutas sin «.html» y 404), `package.json`, `package-lock.json`, `.gitignore`, `DESIGN.md`, `CLAUDE_GUIDE.md`, `README.md`, `docs/PENDIENTES.md`, `docs/CLOUDFLARE.md`, este registro.
+- Medidas: el inicio pasa de 11,733 a 6,777 px de alto en computadora (1440 px) y de 18,755 a 10,502 px en teléfono (390 px).
+- Verificación (Node 24.22.3): `npm test` → aprobado (130/130). `npm run check` → aprobado, también el arranque en workerd. En Chromium, tamaño de Mac y de iPhone → aprobado: accesibilidad con axe en 8 rutas (0 faltas), contraste medido sobre el vidrio (mínimo 4.82:1), menú, navegación, anchos de 320 a 1920 px, sin JavaScript, sin tarjeta gráfica, movimiento reducido, agenda y Buzón completos con envíos simulados. Cuatro revisiones independientes, con verificación de cada hallazgo: 63 hallazgos, 59 reales; se corrigieron todos los que no dependen de una decisión de Emi.
+- No comprobado: Safari, iPhone y Firefox reales, ni la verificación de Cloudflare hecha por una persona.
+- Pendiente: publicar a continuación. (Emi) Lo de `docs/PENDIENTES.md`; en especial, si la firma atiende también a trabajadores.
+
 ## 2026-12-25 · DESIGN.md: el sistema de diseño de MILLA ABOGADOS
 
 - Agente: Claude Code (sesión en la nube)

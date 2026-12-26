@@ -11,8 +11,11 @@ Sitio de **MILLA ABOGADOS**, firma jurídica boutique en Ciudad de México y Est
 en `millabogados.milla-abogados.workers.dev` (con `noindex`); el dominio previsto es `millabogados.mx`
 (Emi lo va a comprar). El sitio anterior, en ChatGPT Sites, sigue en `millabogados.com` hasta el cambio.
 
-HTML, CSS y JavaScript sin dependencias, servidos por un Worker de Cloudflare con API, base D1, bandeja privada
-y conexión con el Panel de MILLA (`panel-milla`, instancia separada de la de Castorena).
+HTML, CSS y JavaScript propios, sin marco de trabajo, servidos por un Worker de Cloudflare con API, base D1, bandeja
+privada y conexión con el Panel de MILLA (`panel-milla`, instancia separada de la de Castorena). La única biblioteca que
+llega al navegador es three.js, para la escultura, y se descarga después de que la página ya se puede usar.
+
+**Antes de cambiar cómo se ve, se mueve o se escribe algo, lee `DESIGN.md`** y actualízalo en el mismo commit.
 
 **Titular:** Yohualli Emiliano García Milla (Socio Director) · **Contacto público:** socios@millabogados.com · +52 55 6149 0498
 
@@ -23,14 +26,18 @@ y conexión con el Panel de MILLA (`panel-milla`, instancia separada de la de Ca
 ```
 millabogados/
 ├── public/                    ← SITIO PUBLICADO (Workers Static Assets). Se edita aquí directamente.
-│   ├── index.html             ← Inicio: portada, Firma, Servicios, Método, Equipo, Diferenciadores,
-│   │                            Asesoría virtual (agenda) y Contacto (Buzón Jurídico)
+│   ├── index.html             ← Inicio: portada, Firma, Áreas de atención, Método, Equipo, Diferenciadores,
+│   │                            Asesoría virtual (agenda en tres preguntas) y Buzón Jurídico (contacto y mensaje)
+│   ├── servicios.html         ← Áreas de atención completas y la guía «si te pasa esto, empieza aquí»
+│   ├── diferenciadores.html   ← Qué significa cada diferenciador, cómo lo notas y qué no hacemos
 │   ├── servicios/*.html       ← Corporativo, Civil y Familiar, Laboral y Mercantil, Fiscal, Amparo
 │   ├── aviso-de-privacidad.html (versión 4.5), terminos-y-condiciones.html (versión 1.4), 404.html
 │   ├── bandeja.html           ← Bandeja privada (consultas y citas); no se indexa
-│   ├── assets/site.css        ← Estilos. Los bloques comentados del final («Ajustes…», «Correcciones…»,
-│   │                            «Auditoría de cumplimiento…») mandan sobre el CSS original
-│   ├── assets/app.js          ← Menú, buzón, agenda, Turnstile, onda al clic y animaciones
+│   ├── assets/site.css        ← Estilos. El bloque del final («Rediseño del 25-dic-2026») manda sobre lo anterior
+│   ├── assets/app.js          ← Menú, buzón, agenda, Turnstile, áreas, vidrio, onda al clic y animaciones
+│   ├── assets/escultura.js    ← Escultura en 3D compilada. No está en el repositorio: la genera `npm run
+│   │                            build:escultura`, que corre solo con dev, check y deploy
+│   ├── media/                 ← La escultura en imagen fija (portada, método y fondos de vidrio)
 │   ├── assets/bandeja.js, bandeja.css
 │   └── fonts/, og-image.jpg, iconos, site.webmanifest, robots.txt, sitemap.xml
 ├── src/worker.js              ← API pública (/api/config, /api/contact, /api/advisory), cabeceras, redirecciones
@@ -45,23 +52,30 @@ millabogados/
 ├── docs/CALCOM.md             ← Conectar Cal.com paso a paso (lo último, por decisión de Emi)
 ├── docs/PENDIENTES.md         ← Lo que falta y quién lo hace
 ├── BACKEND_SPEC.md            ← Qué hace el servidor hoy
+├── DESIGN.md                  ← Sistema de diseño: color, letra, vidrio, movimiento, voz y componentes
+├── tools/escultura/           ← Fuente de la escultura (three.js). Se compila con `npm run build:escultura`
 ├── tools/reconstruccion/      ← Cómo se generó public/ el 30-nov. NO volver a correr build_pages.py:
 │                                sobrescribe todo lo corregido después
 ├── version-estatica-anterior/, original-source/, redesign-version/ ← Archivo; no se publican
 └── ia/                        ← Reglas y frenos comunes entre IA
 ```
 
-El estilo, el espíritu y la estructura son los de millabogados.com: se reconstruyó su marcado y su CSS, sin React.
-La escultura «Equilibrio 01» es el SVG animado original.
+El estilo, el espíritu y el orden de las secciones son los de millabogados.com: se reconstruyó su marcado y su CSS, sin
+React. La escultura «Equilibrio 01» es la misma obra, ahora en 3D: cinco piezas que se arman en la portada y cuentan el
+método de trabajo. Con movimiento reducido, ahorro de datos o sin tarjeta gráfica se ve su imagen fija.
 
 ---
 
 ## Decisiones de Emi que no se cambian sin preguntarle
 
 - **Mismo estilo, espíritu y estructura** del sitio original (30-nov).
-- **Los adornos se quedan** («Déjalos»): vidrio, brillo que sigue al cursor, onda al hacer clic, parallax, flechas «↗»,
-  numeración 01–07 y animaciones de entrada. **La escultura «Equilibrio 01» se queda** («Déjalo»).
-- **Una sola acción principal:** «Agendar consulta», que lleva a la agenda (`/#agenda`) y enfoca el primer día libre.
+- **Sin iconos** (25-dic: «Quítame los iconos, se ven cero profesionales»): ni flechas, ni signos, ni dibujos. Se dice con
+  palabras. Esto reemplaza lo del 30-nov sobre las flechas «↗».
+- **Los demás adornos se quedan** («Déjalos», 30-nov): vidrio, brillo que sigue al cursor, onda al hacer clic, parallax,
+  numeración y animaciones de entrada. **La escultura «Equilibrio 01» se queda** («Déjalo»).
+- **Secciones cortas en el inicio** (25-dic): Áreas de atención y Diferenciadores van resumidas y su detalle vive en su
+  página. La Asesoría virtual son tres preguntas. El Buzón Jurídico y el Canal directo son uno solo.
+- **Una sola acción principal:** «Agendar consulta», que lleva a la agenda (`/#agenda`) y enfoca la primera pregunta.
 - **Sin domicilio** hasta que Emi lo dé. **Precio, garantía y casos reales, al final** (punto E).
 - **Cal.com se conecta al final**, con la guía paso a paso de `docs/CALCOM.md`.
 - **Nada de patrones engañosos** (urgencia falsa, escasez inventada, casillas premarcadas, testimonios inventados).
@@ -124,7 +138,8 @@ Contraste mínimo 4.5:1 para texto (WCAG 2.2 AA). El dorado claro sólo va sobre
 | Cambio | Archivo |
 |---|---|
 | Textos de una página | `public/<página>.html` (y su JSON-LD si cambia un servicio o un dato de contacto) |
-| Colores y detalles visuales | `public/assets/site.css`, en un bloque comentado al final |
+| Colores y detalles visuales | `DESIGN.md` y el bloque «Rediseño» de `public/assets/site.css` |
+| La escultura | `tools/escultura/escultura.js` y `npm run build:escultura` |
 | Buzón, agenda o animaciones | `public/assets/app.js` |
 | Validación, folios, correos, Cal.com | `src/worker.js` (+ prueba en `tests/worker.test.mjs`) |
 | Bandeja, conservación, supresión, Panel | `src/admin.js` (+ prueba) |
@@ -132,6 +147,9 @@ Contraste mínimo 4.5:1 para texto (WCAG 2.2 AA). El dorado claro sólo va sobre
 | Esquema de datos | nueva migración `migrations/000N_….sql` |
 
 Un cambio en lo que el sistema hace con los datos cambia el Aviso en el mismo commit, con versión y fecha nuevas.
+
+Al cambiar `site.css`, `app.js` o `escultura.js`, cambia también la versión `?v=` en todas las páginas: los archivos se
+guardan en caché.
 
 ## Cómo desarrollar
 

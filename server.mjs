@@ -104,11 +104,13 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    try {
-      const info = await stat(file);
-      if (info.isDirectory()) file = path.join(file, 'index.html');
-    } catch {
-      file = path.join(root, 'index.html');
+    // Las páginas se piden sin «.html», igual que en Cloudflare; lo que no existe responde 404.
+    const existe = (f) => stat(f).then((i) => i.isFile(), () => false);
+    file = file.replace(/\/+$/, '');
+    let estado = 200;
+    if (!(await existe(file))) {
+      if (await existe(`${file}.html`)) file += '.html';
+      else { file = path.join(root, '404.html'); estado = 404; }
     }
 
     const ext = path.extname(file).toLowerCase();
@@ -132,12 +134,12 @@ const server = http.createServer(async (req, res) => {
     if (compressor) {
       headers['Content-Encoding'] = compressor.encoding;
       headers['Vary'] = 'Accept-Encoding';
-      res.writeHead(200, headers);
+      res.writeHead(estado, headers);
       if (req.method === 'HEAD') { res.end(); return; }
       Readable.from(data).pipe(compressor.stream).pipe(res);
     } else {
       headers['Content-Length'] = data.length;
-      res.writeHead(200, headers);
+      res.writeHead(estado, headers);
       if (req.method === 'HEAD') { res.end(); return; }
       res.end(data);
     }

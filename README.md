@@ -1,6 +1,6 @@
 # MILLA ABOGADOS
 
-> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en [millabogados.milla-abogados.workers.dev](https://millabogados.milla-abogados.workers.dev) (sin indexar; en línea está la versión del 24-dic-2026, y la de este repositorio espera su publicación, ver [`docs/PENDIENTES.md`](docs/PENDIENTES.md)); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
+> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en [millabogados.milla-abogados.workers.dev](https://millabogados.milla-abogados.workers.dev) (sin indexar); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
 
 Repositorio completo del sitio web, preparado para que cualquier IA o persona retome el trabajo. Lee primero [`CLAUDE_GUIDE.md`](CLAUDE_GUIDE.md) y [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 
@@ -15,7 +15,9 @@ npm test
 
 ## Qué hay
 
-- `public/`: el sitio (inicio, servicios, aviso de privacidad, términos), con el mismo estilo y estructura que la versión en línea.
+- `DESIGN.md`: el sistema de diseño. Se lee antes de cambiar cualquier pantalla.
+- `public/`: el sitio (inicio, áreas de atención, diferenciadores, una página por área, aviso de privacidad y términos).
+- `tools/escultura/`: la escultura en 3D (three.js); se compila con `npm run build:escultura`.
 - `src/worker.js`: Worker de Cloudflare con el Buzón Jurídico, la agenda de asesoría virtual, Turnstile y cabeceras de seguridad.
 - `src/admin.js` y `public/bandeja.html`: bandeja privada de consultas y citas, conservación, supresión y entrega al Panel de MILLA.
 - `migrations/`: base de datos D1.
@@ -29,7 +31,7 @@ npm test
 |---|---|
 | Tipografía | Cormorant Garamond (títulos) + Manrope (texto), servidas desde el propio sitio |
 | Paleta | Marfil `#f6f2e9`, azul marino `#1f2a37`, dorado `#d4a63a` y dorado oscuro `#8d621d` (texto sobre fondo claro, contraste 4.5:1 o más) |
-| Movimiento | Escultura «Equilibrio 01», vidrio, brillo que sigue al cursor, onda al clic, parallax y entradas suaves; se desactiva con movimiento reducido |
+| Movimiento | Escultura «Equilibrio 01» en 3D, vidrio tallado, brillo que sigue al cursor, onda al clic y titulares que suben; se desactiva con movimiento reducido |
 | Accesibilidad | Enlace «Saltar al contenido», foco visible, teclado, menú con Escape, contraste revisado con axe |
 
 ## Seguridad

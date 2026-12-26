@@ -33,17 +33,12 @@ Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hac
 - **Figura de la firma.** El sitio dice «Socio Director» y el correo es `socios@`. Si no hay una sociedad constituida,
   conviene decir quién responde ante el cliente; el Aviso y los Términos ya dicen que es Yohualli Emiliano García Milla.
 - **¿La atención es sólo digital?** El sitio ya no lo afirma en el Aviso ni en los Términos. Si es así, se dice.
-- **Servicios laborales:** qué asuntos lleva de verdad la firma en esa materia, para describirlos con precisión.
-- **Frases que suenan a plantilla.** Son de la versión original y no se cambian sin tu visto bueno. Propuesta:
-  - «Una firma cercana por diseño.» → «Tratas directamente con quien lleva tu asunto.»
+- **Servicios laborales:** qué asuntos lleva de verdad la firma en esa materia, para describirlos con precisión. Sobre
+  todo, si atiende también a trabajadores: hoy el sitio habla sólo a la empresa.
+- **Dos nombres de servicio que suenan a plantilla.** Son de la versión original. Los textos de Áreas y de Diferenciadores
+  ya se reescribieron el 25 de diciembre, como pediste; faltan estos nombres, que son tuyos. Propuesta:
   - «Compliance y auditorías jurídicas» → «Revisión de cumplimiento legal».
   - «Holding y continuidad empresarial» → «Control entre varias empresas y sucesión».
-  - «Definición de vehículos, reglas esenciales, poderes y bases documentales…» → «Te ayudamos a elegir el tipo de
-    sociedad, a redactar sus reglas esenciales y a otorgar los poderes, para que la empresa empiece en orden.»
-  - «Instrumentos comprensibles para distribuir obligaciones…» → «Redactamos contratos claros: quién hace qué, qué riesgo
-    asume cada parte y cómo se termina la relación.»
-  - «Mapeo de obligaciones, revisión documental…» → «Revisamos qué obligaciones tiene la empresa y qué documentos le
-    faltan, y proponemos cómo regularizarla empezando por lo más riesgoso.»
 - **Copia de respaldo fuera de Cloudflare:** opcional mientras no haya consultas reales. Necesita una llave tuya y un plazo
   para destruirla (`docs/CLOUDFLARE.md` › «Respaldo y recuperación»). Propuesta: una copia semanal y una llave por trimestre.
 - **Correo automático (Resend):** dar de alta `avisos.millabogados.com` en Resend y sus registros en IONOS; después

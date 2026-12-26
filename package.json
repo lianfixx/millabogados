@@ -8,19 +8,27 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "npm run -s build:escultura && wrangler dev",
     "test": "node --test tests/worker.test.mjs",
-    "check": "node --check src/worker.js && node --check src/admin.js && node --check public/assets/app.js && node --check public/assets/bandeja.js && wrangler deploy --dry-run --outdir .wrangler/dry-run && node tools/arranque.mjs",
+    "build:escultura": "esbuild tools/escultura/escultura.js --bundle --minify --format=esm --target=es2020,safari15 --legal-comments=eof --outfile=public/assets/escultura.js",
+    "check": "npm run -s build:escultura && node --check src/worker.js && node --check src/admin.js && node --check public/assets/app.js && node --check public/assets/escultura.js && node --check public/assets/bandeja.js && wrangler deploy --dry-run --outdir .wrangler/dry-run && node tools/arranque.mjs",
     "db:migrate:local": "wrangler d1 migrations apply millabogados --local",
     "db:migrate:remote": "wrangler d1 migrations apply millabogados --remote",
-    "deploy": "wrangler deploy",
-    "deploy:nube": "node tools/nube/comparar.mjs && wrangler deploy --config .wrangler/nube/wrangler.json",
-    "preview:static": "SITE_ROOT=public node server.mjs"
+    "deploy": "npm run -s build:escultura && wrangler deploy",
+    "deploy:nube": "npm run -s build:escultura && node tools/nube/comparar.mjs && wrangler deploy --config .wrangler/nube/wrangler.json",
+    "preview:static": "npm run -s build:escultura && SITE_ROOT=public node server.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
     "wrangler": "4.162.0"
   },
-  "keywords": ["law-firm", "legal", "mexico", "boutique"],
+  "keywords": [
+    "law-firm",
+    "legal",
+    "mexico",
+    "boutique"
+  ],
   "author": "MILLA ABOGADOS",
   "license": "UNLICENSED"
 }

@@ -48,7 +48,7 @@ Publicar es una acción hacia afuera: la primera publicación de cada cambio la 
 ```sh
 cd ~/despliegues/millabogados && git pull && npm ci && npm test
 npx wrangler d1 migrations apply millabogados --remote   # sólo si hay migraciones nuevas
-npx wrangler deploy
+npm run deploy   # compila la escultura y publica
 ```
 
 Las migraciones van **antes** de publicar el código que las usa. La 0008 (25/12/2026) agrega la tabla `datos_bloqueados`; sin ella, cada supresión y la limpieza de cada hora fallarían. El código anterior no la usa y sigue funcionando con ella. La 0007 (25/12/2026) agrega `panel_estado` y `panel_estado_at` a las dos tablas: el estado que se cambia en la bandeja viaja solo al Panel, y sin esas columnas cada cambio de estado y el resumen de la bandeja responderían 500. Se aplicó en producción el 25/12/2026, antes del código y con la base en 0 mensajes y 0 citas; el código anterior no la usa y siguió funcionando. La 0006 (25/12/2026) agrega `privacy_version` a `contact_messages` y `advisory_requests`: el Worker guarda en cada folio la versión del Aviso de Privacidad que la persona aceptó, y sin la columna cada envío fallaría con 500. Se aplicó en producción el 25/12/2026, antes del código; el código anterior nombra sus columnas en cada `INSERT` y sigue funcionando con ella. El Worker con la 0005 lee `admin_users.must_change`, `panel_supresion`, `supresion_tipo` y `pendiente_manual`, y sin ellas la bandeja respondería 500. Al aplicar la 0005, toda cuenta cuya contraseña nunca cambió (la titular creada desde el Box, entre ellas) tendrá que cambiarla en su siguiente acceso, y los folios suprimidos antes que habían llegado (o pudieron llegar) al Panel quedan con `panel_supresion = 'pendiente'`: el primer cron después de publicar los pide al Panel. Para la supresión automática en el Panel, `panel-milla` debe tener publicada su ruta `/api/intake/suprimir` **antes**; mientras no la tenga, las supresiones quedan en `error:404`, la bandeja lo dice y el cron las reintenta cada hora.
@@ -71,7 +71,7 @@ npx wrangler d1 migrations apply millabogados --remote
 
 ```sh
 ( umask 077; printf 'HASH_SALT=%s\n' "$(openssl rand -hex 32)" > ~/.config/matriz/millabogados.env )
-npx wrangler deploy --secrets-file ~/.config/matriz/millabogados.env
+npm run build:escultura && npx wrangler deploy --secrets-file ~/.config/matriz/millabogados.env
 npx wrangler secret put TURNSTILE_SECRET     # pega el secreto del widget cuando lo pida
 ```
 

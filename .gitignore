@@ -9,3 +9,5 @@ dist/
 .wrangler/
 .dev.vars
 .dev.vars.*
+# Se compila de tools/escultura/ antes de probar o publicar (npm run build:escultura)
+public/assets/escultura.js
