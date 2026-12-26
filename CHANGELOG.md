@@ -2,6 +2,15 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-25 · rediseño publicado
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 25/12/2026: «Sí, hazlo», con los siete puntos del rediseño.
+- Cambio: ninguno en el código. Se publicó el commit f521cf4 con `npm run deploy:nube`. La base, los secretos y el cron no cambiaron; no hubo migraciones.
+- Archivos: `CHANGELOG.md`.
+- Verificación en línea: los 42 archivos responden; en 10 páginas sólo cambia la dirección del sitio, que se ajusta mientras no haya dominio. Inicio, `/servicios` y `/diferenciadores` cargan completos en Chromium, en tamaño de Mac o de iPhone, con la escultura en 3D y sin errores. La agenda devuelve horarios. No se enviaron mensajes ni citas a producción.
+- Pendiente: (Emi) la prueba desde su teléfono, con la verificación de Cloudflare, y lo demás de `docs/PENDIENTES.md`.
+
 ## 2026-12-25 · rediseño: sin iconos, inicio a la mitad de largo, escultura en 3D, asesoría en tres preguntas y un solo Buzón
 
 - Agente: Claude Code (sesión en la nube)
