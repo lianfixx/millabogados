@@ -2,6 +2,18 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · publicado, y la página aguanta la letra grande a cualquier ancho
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «Que todo esté listo para ejecución. Que todo funcione de manera perfecta para su ejecución ya real.»
+- Publicación: el Panel de MILLA primero (copia de la base, migración 0008, código y la llave de los avisos) y después este sitio, con los cambios de la entrada anterior (`96dc9be`). Al terminar, el ajuste de abajo.
+- Cambio: con la letra del navegador al doble, el encabezado se salía en pantallas de unos 1000 px y el Aviso de Privacidad a 360 px. Los cortes de `site.css` que dependen del ancho van en `em`, así que el sitio pasa al menú antes si la letra es grande; el Aviso y tres títulos cortos ya no empujan la página. A tamaño normal no cambia nada: las capturas de `docs/referencia/` son idénticas.
+- La tarea programada «Bandeja de MILLA» ahora también comprueba que el sitio abra y que la agenda dé horarios, y avisa si no. Se disparó una vez y funcionó.
+- Archivos: `public/assets/site.css`, `public/assets/app.js`, versión `20261229e` en las páginas, `DESIGN.md`, este registro.
+- Verificación: `npm test` 150/150. 1,770 medidas en seis páginas, de 360 a 1920 px, en Chromium, WebKit y Firefox, con la letra a 100, 130, 160 y 200 %, sin nada fuera de la pantalla. En línea, sólo con lecturas: páginas 200, dirección inexistente 404, archivos idénticos a los del repositorio, la agenda ofrece 18 días en cada una de las dos agendas y la bandeja pide sesión.
+- No comprobado: una cita enviada de verdad (la verificación es para una persona), un aviso en un iPhone real, ni una Mac o un iPhone reales.
+- Pendiente: (Emi) `docs/PENDIENTES.md`, empezando por el domicilio y la cita de prueba.
+
 ## 2026-12-29 · los dos textos que no sonaban bien, el código civil, los días de atención y una auditoría a fondo
 
 - Agente: Claude Code (sesión en la nube)

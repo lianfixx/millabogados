@@ -254,7 +254,8 @@ espaciadas sólo se usan en la portada (rótulo, lugar, «Equilibrio 01» y «Ex
 ## Layout
 
 - **Una sola rejilla.** Dos mitades iguales con 64 px entre ellas. El título va en la mitad izquierda y el contenido en la
-  derecha, en todas las secciones y páginas. En una pantalla de 1440 px los ejes son 96, 688, 752 y 1344.
+  derecha, en todas las secciones y páginas. En una pantalla de 1440 px los ejes son 96, 688, 752 y 1344. Los
+  cortes por ancho van en `em`: con la letra del navegador más grande, la página pasa antes al diseño de una columna.
 - **Debajo de 960 px, una columna** con el mismo margen en toda la página.
 - Título y párrafo de una misma fila comparten la línea base. Las listas empiezan a la altura del título.
 - Ancho máximo de contenido: 1248 px. Aire vertical por sección: 112 px en computadora y 72 px en teléfono.

@@ -9,7 +9,7 @@
   const VERSION = new URL(document.currentScript?.src || location.href).search;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = matchMedia('(pointer: fine)').matches;
-  const UNA_COLUMNA = matchMedia('(max-width: 959px)');
+  const UNA_COLUMNA = matchMedia('(max-width: 59.9375em)');
   const TZ = 'America/Mexico_City';
   const CORREO = 'socios@millabogados.com';
   const WHATSAPP = 'https://wa.me/525561490498';
