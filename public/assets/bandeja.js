@@ -603,7 +603,7 @@
     try {
       const [sum, data] = await Promise.all([
         api('/api/admin/summary', { signal: ctrl.signal }),
-        api(`/api/admin/items?type=${type}&status=${encodeURIComponent(state.status)}&q=${encodeURIComponent(state.q)}`, { signal: ctrl.signal }),
+        api('/api/admin/items', { method: 'POST', body: { type, status: state.status, q: state.q }, signal: ctrl.signal }),
       ]);
       if (seq !== state.listSeq || type !== state.type) return; // respuesta vieja: se descarta
       $('[data-tab="contact"]').hidden = type !== 'contact' && !Object.values(sum.contact).some((n) => n > 0);
@@ -789,7 +789,7 @@
         }
       } });
       privacy = el('details', { class: 'privacy-box' }, [
-        el('summary', { text: porPlazo ? 'Derechos ARCO: registrar la cancelación de este folio' : 'Derechos ARCO: suprimir datos de este folio' }),
+        el('summary', { text: porPlazo ? 'Registrar la cancelación de este folio' : 'Suprimir los datos de este folio' }),
         // Toda supresión desde aquí se guarda con supresion_tipo 'arco' (también la de datos sensibles sin consentimiento;
         // el motivo dice cuál fue) y se pide al Panel. No es para datos que sólo dejaron de ser necesarios: ésos los
         // suprime el plazo de conservación (suprimirPorPlazo en src/admin.js).

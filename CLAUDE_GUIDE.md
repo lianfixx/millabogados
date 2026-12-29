@@ -34,7 +34,7 @@ millabogados/
 │   ├── servicios.html         ← Áreas de atención completas y la guía «si te pasa esto, empieza aquí»
 │   ├── diferenciadores.html   ← Qué significa cada diferenciador, cómo lo notas y qué no hacemos
 │   ├── servicios/*.html       ← Corporativo, Civil y Familiar, Laboral y Mercantil, Fiscal, Amparo
-│   ├── aviso-de-privacidad.html (versión 4.6), terminos-y-condiciones.html (versión 1.5), 404.html
+│   ├── aviso-de-privacidad.html (versión 4.7), terminos-y-condiciones.html (versión 1.6), 404.html
 │   ├── bandeja.html           ← Bandeja privada (citas); no se indexa
 │   ├── assets/site.css        ← Estilos. Las medidas y los colores están en `:root`, al principio
 │   ├── assets/app.js          ← Menú, agenda, Turnstile, áreas, luz del canto, onda al clic y animaciones
@@ -71,10 +71,10 @@ millabogados/
 2. **La firma.** «Te decimos las cosas como son».
 3. **Áreas de atención**, resumidas. El detalle vive en `/servicios`.
 4. **El método.** «Así llevamos tu asunto», en cuatro pasos, con la escultura.
-5. **El equipo.** «Las personas que te atienden». Qué hace cada persona está en `/diferenciadores#personas`.
+5. **El equipo.** «Nuestro equipo». Qué hace cada persona está en `/diferenciadores#personas`.
 6. **Diferenciadores.** «A qué nos comprometemos». El detalle vive en `/diferenciadores`.
-7. **Asesoría virtual** (`id="asesoria-virtual"`). A un lado, quién te atiende y el enlace a la cita con el Socio Director
-   (`/?con=socios#agenda`, también en `/servicios/corporativo`); al otro, la agenda (`id="agenda"`) en tres pasos:
+7. **Asesoría virtual** (`id="asesoria-virtual"`). A un lado, quién te atiende, qué días y el enlace a la cita con el Socio
+   Director (`/?con=socios#agenda`, también en `/servicios/corporativo`); al otro, la agenda (`id="agenda"`) en tres pasos:
    1. De qué trata tu asunto. Seis opciones con palabras de la persona; el valor que recibe el servidor es el de siempre
       (`TOPICS` en `src/worker.js`).
    2. Cuándo te queda bien. Ocho días y las horas libres de cada uno.
@@ -104,6 +104,12 @@ La imagen fija (`public/media/equilibrio-01-640` y `-1280`, en AVIF y WebP) es u
   original, además veo mucho texto»). La agenda no va en la portada y el inicio lleva poco texto.
 - **En la sección Asesoría virtual, el tema principal es un asunto legal** y lo demás (alianzas, Socio Director) queda de fondo
   (28-dic).
+- **Dos frases que no se vuelven a usar** (29-dic: «no suena profesional, claro, humano, natural, fluido»): «Las personas que te
+  atienden» y «¿Quieres proponernos una alianza?». Tampoco otras del mismo molde (rodeos para decir «equipo», pregunta y enlace).
+- **Días de atención** (29-dic: «Cerramos días festivos marcados por la ley o una estrategia de asesorías sería que estamos los 365
+  días del año»). La cita se pide cualquier día; las videollamadas son en días hábiles. Las dos cosas se dicen juntas: «365 días»
+  suelto haría creer que también hay videollamadas en domingo.
+- **Los contratos de la firma se rigen por el Código Civil del Estado de México** (29-dic). Lo dicen el Aviso (06) y los Términos (06).
 - **El Buzón Jurídico ya no existe** (28-dic: «elimina esa sección»). No se vuelve a poner un formulario de contacto. La ruta
   `/api/contact` responde 410 y la tabla `contact_messages` se conserva por si tuviera mensajes guardados.
 - **Sin el párrafo legal en el pie** (28-dic). Lo que decía está en los Términos, secciones 01 y 02. No se repite en otro lado del
@@ -236,9 +242,9 @@ Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actu
 | Correo automático | Apagado. Ni la firma ni la persona reciben correo del sitio. Se activa un solo proveedor cuando exista el dominio (`docs/CLOUDFLARE.md` › «Correo automático»). |
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: citas, estados, notas, exportación, supresión ARCO y bitácora. La pestaña «Mensajes» sólo aparece si hay mensajes guardados del formulario anterior. Se revisa dos veces por día hábil. |
-| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada…) también. |
+| Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada…) también. Avisa de cada cita nueva a los usuarios activos que pueden verla y que encendieron los avisos en su dispositivo. |
 | Dominio | `millabogados.mx` pendiente de compra; mientras, `*.workers.dev` con `noindex`. |
-| Datos de la firma | Faltan domicilio, universidad de cada título, cédulas, colegio, precio y fotos (`docs/PENDIENTES.md`). |
+| Datos de la firma | Falta el domicilio. Cédula de Emi y universidades, sin prisa por decisión suya (29-dic-2026). Colegio, precio y fotos, opcionales (`docs/PENDIENTES.md`). |
 
 ---
 

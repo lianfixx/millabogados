@@ -35,7 +35,8 @@ llamar a Turnstile o a D1. El mensaje manda a la agenda, a WhatsApp o a socios@m
 estaban guardados siguen en `contact_messages` y conservan todo su ciclo: bandeja, plazos, supresión, bloqueo y Panel.
 
 ### `GET /api/advisory?recipient=&start=&end=` — disponibilidad
-`recipient`: `erika` (Abogada Titular), `socios` (Socio Director) o `ambos`. Entre `start` y `end` caben 31 días como
+`recipient`: `erika` (Abogada Titular) o `socios` (Socio Director). Desde el 29-dic-2026 el sitio ya no acepta `ambos`, que apartaba
+las dos agendas a la vez; las citas guardadas con ese valor siguen ocupando las dos. Entre `start` y `end` caben 31 días como
 máximo (32 fechas contando las dos).
 Devuelve los horarios libres por día (`availability`), la fuente (`source`: `local` o `calendar`) y los días de descanso
 obligatorio del rango (`closed`). La primera fecha sale de la misma regla que usa el registro.
@@ -44,8 +45,9 @@ obligatorio del rango (`closed`). La primera fecha sale de la misma regla que us
 - **Campos:** `recipient`, `topic` (lista por agenda), `context` (20 caracteres o más), `requestedDate`, `requestedTime`,
   `name`, `email`, `phone` (opcional), `relatedParties` (opcional), `thirdPartyDataDeclared: true`,
   `privacyAccepted: true`, `source` (lista fija) y `turnstileToken`.
-- **Reglas:** campo trampa (`company` o `sitio`), 5 envíos por hora por conexión y máximo dos citas vigentes por correo.
-  Los dos topes se comprueban en la misma sentencia que guarda el folio. Un índice único impide que dos personas aparten
+- **Reglas:** campo trampa (`company` o `sitio`), 5 envíos por hora por conexión, máximo dos citas vigentes por correo y 12 citas por
+  hora en todo el sitio. Los tres topes se comprueban en la misma sentencia que guarda el folio. El de todo el sitio responde `503` y
+  escribe `agenda_saturada` en el registro. El de citas por correo no dice que ese correo ya tiene citas. Un índice único impide que dos personas aparten
   el mismo horario.
 - **Agenda local:** lunes a viernes a las 09:00, 11:00, 13:00 y 16:00 (Ciudad de México), sin los días de descanso
   obligatorio. Quien pide en día hábil antes de las 16:00 puede elegir desde el siguiente día hábil; después de esa hora,
@@ -55,7 +57,7 @@ obligatorio del rango (`closed`). La primera fecha sale de la misma regla que us
 - **Responde:** `201 { ok, reference, delivery }`. Después entrega el folio al Panel y, con Resend, avisa a la firma y manda
   el acuse (como máximo uno cada 24 horas por correo). En los correos la hora se escribe «11 a. m.» o «1 p. m.».
 - **Envío repetido:** si en la última hora ya se guardó la misma solicitud (nombre, correo, teléfono, agenda, día, hora, tema y
-  relato idénticos), responde `200` con el folio que ya existe. Quien perdió la respuesta por un corte de red no ve
+  relato idénticos), responde `200` con el folio que ya existe, antes de contar los topes. Quien perdió la respuesta por un corte de red no ve
   «ocupado» ni aparta otro horario.
 - **Con Cal.com:** crea la reserva allá; si Cal.com no responde en 8 segundos, la cita queda local y el aviso a la
   firma pide revisar el calendario antes de confirmar.
@@ -64,7 +66,9 @@ obligatorio del rango (`closed`). La primera fecha sale de la misma regla que us
 
 - **Cuentas:** `titular` y `equipo`. Contraseña con PBKDF2-SHA256, cambio obligatorio de la contraseña inicial,
   Turnstile en el acceso, 8 intentos fallidos por conexión cada 15 minutos y sesión en cookie `HttpOnly`.
-  Sólo el titular administra cuentas y suprime datos.
+  Sólo el titular administra cuentas y suprime datos. Cambiar la contraseña cierra todas las sesiones de la cuenta y abre una nueva.
+- **Búsqueda:** lo que se busca viaja en el cuerpo de `POST /api/admin/items`, porque suele ser un nombre y la dirección queda en los
+  registros. `GET` sólo acepta los filtros.
 - **Rutas:** `login`, `logout`, `session`, `password`, `summary`, `items`, `item`, `item/status`, `item/note`,
   `item/suppress`, `item/panel-supresion`, `manual`, `revision`, `item/manual`, `export`, `users`, `users/active`.
 - **Pantalla:** abre en «Citas». «Mensajes» sólo aparece si hay mensajes guardados del buzón retirado, o al abrir uno desde
@@ -95,7 +99,7 @@ obligatorio del rango (`closed`). La primera fecha sale de la misma regla que us
   consulta; después el cron los borra. La ficha sólo dice hasta cuándo. En el Panel, lo que el equipo editó queda
   bloqueado en su papelera el mismo tiempo.
 - Supresión ARCO desde la bandeja, propagada al Panel, que conserva para revisión lo ligado y lo que tiene documentos; lo que no se puede hacer solo queda como pendiente manual.
-- El Aviso de Privacidad (versión 4.6) describe exactamente este tratamiento. Si el código cambia lo que hace con los
+- El Aviso de Privacidad (versión 4.7) describe exactamente este tratamiento. Si el código cambia lo que hace con los
   datos, el Aviso cambia en el mismo commit y `AVISO_VERSION` sube con él.
 
 ## Lo que no se reconstruyó del sistema anterior, y por qué

@@ -248,6 +248,15 @@ async function requireUser(request, env) {
 }
 
 // ---------- Acceso ----------
+// Identificador nuevo de sesión y la sentencia que lo guarda; en la base sólo queda su huella.
+async function nuevaSesion(env, userId) {
+  const sid = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
+  const alta = env.DB.prepare('INSERT INTO admin_sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)')
+    .bind(await sha256(sid), userId, now(), expires);
+  return { sid, alta };
+}
+
 async function login(request, env, ipHash, tools) {
   const d = await body(request);
   const email = String(d.email || '').trim().toLowerCase().slice(0, 180);
@@ -279,10 +288,8 @@ async function login(request, env, ipHash, tools) {
   const ok = user ? await verifyPassword(pw, user.password_hash) : (await hashPassword(pw), false);
   if (!ok || !user.active) throw new AdminError(401, 'Correo o contraseña incorrectos.');
   if (attemptId != null) await env.DB.prepare('UPDATE admin_login_attempts SET ok = 1 WHERE id = ?1').bind(attemptId).run();
-  const sid = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
-  await env.DB.prepare('INSERT INTO admin_sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)')
-    .bind(await sha256(sid), user.id, now(), expires).run();
+  const { sid, alta } = await nuevaSesion(env, user.id);
+  await alta.run();
   await env.DB.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?1').bind(now()).run();
   await audit(env, user.id, 'entrada');
   // mustChange: la bandeja abre «Mi cuenta» de inmediato; el servidor bloquea todo lo demás hasta el cambio.
@@ -370,10 +377,11 @@ async function summary(env) {
 
 const LIMITE_LISTA = 500;
 
-async function list(env, url, user) {
-  const type = itemType(url.searchParams.get('type'));
-  const status = url.searchParams.get('status') || '';
-  const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+// La búsqueda viaja en el cuerpo (POST), nunca en la dirección: ahí el nombre de una persona quedaría en los registros.
+async function list(env, filtros, user) {
+  const type = itemType(filtros.type);
+  const status = String(filtros.status || '');
+  const q = String(filtros.q || '').trim().slice(0, 80);
   const where = [];
   const args = [];
   if (status) {
@@ -381,11 +389,11 @@ async function list(env, url, user) {
     args.push(status); where.push(`status = ?${args.length}`);
   }
   if (q) {
-    args.push(`%${q.replace(/[%_]/g, '')}%`);
+    // instr y no LIKE: D1 rechaza los patrones de LIKE de más de 50 bytes, y un nombre largo o un correo los pasa.
+    args.push(q);
     const n = args.length;
-    where.push(type === 'contact'
-      ? `(name LIKE ?${n} OR email LIKE ?${n} OR reference LIKE ?${n} OR message LIKE ?${n} OR related_parties LIKE ?${n})`
-      : `(name LIKE ?${n} OR email LIKE ?${n} OR reference LIKE ?${n} OR context LIKE ?${n} OR related_parties LIKE ?${n})`);
+    const campos = ['name', 'email', 'reference', type === 'contact' ? 'message' : 'context', 'related_parties'];
+    where.push(`(${campos.map((c) => `instr(lower(${c}), lower(?${n})) > 0`).join(' OR ')})`);
   }
   const cols = type === 'contact'
     ? 'reference, created_at, updated_at, status, category, matter, name, email, phone, source, panel_status, panel_supresion'
@@ -542,10 +550,15 @@ async function changePassword(request, env, user, ipHash) {
   if (problem) throw new AdminError(400, problem);
   // Repetir la misma contraseña no cumple el cambio obligatorio de la contraseña inicial.
   if (d.next === String(d.current || '')) throw new AdminError(400, 'La contraseña nueva debe ser distinta de la actual.');
-  await env.DB.prepare('UPDATE admin_users SET password_hash = ?1, password_changed_at = ?2, must_change = 0 WHERE id = ?3').bind(await hashPassword(d.next), now(), user.id).run();
-  await env.DB.prepare('DELETE FROM admin_sessions WHERE user_id = ?1 AND token_hash != ?2').bind(user.id, await sha256(readCookie(request, COOKIE))).run();
+  // Se cierran todas las sesiones, también ésta, y la persona sigue con una nueva: una cookie copiada antes deja de servir.
+  const { sid, alta } = await nuevaSesion(env, user.id);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE admin_users SET password_hash = ?1, password_changed_at = ?2, must_change = 0 WHERE id = ?3').bind(await hashPassword(d.next), now(), user.id),
+    env.DB.prepare('DELETE FROM admin_sessions WHERE user_id = ?1').bind(user.id),
+    alta,
+  ]);
   await audit(env, user.id, 'cambio de contraseña');
-  return json(200, { ok: true });
+  return json(200, { ok: true }, { 'set-cookie': cookieHeader(sid, SESSION_HOURS * 3600) });
 }
 
 async function users(env, user) {
@@ -1091,7 +1104,8 @@ export async function handleAdmin(request, env, url, ipHash, tools) {
   // consultar la sesión, cambiar la contraseña y salir. La interfaz no sustituye esta comprobación.
   if (user.mustChange) return json(403, { ok: false, error: CAMBIO_OBLIGATORIO, message: CAMBIO_OBLIGATORIO, mustChange: true });
   if (pathname === '/api/admin/summary' && m === 'GET') return summary(env);
-  if (pathname === '/api/admin/items' && m === 'GET') return list(env, url, user);
+  if (pathname === '/api/admin/items' && m === 'GET') return list(env, { type: url.searchParams.get('type'), status: url.searchParams.get('status') }, user);
+  if (pathname === '/api/admin/items' && m === 'POST') return list(env, await body(request), user);
   if (pathname === '/api/admin/item' && m === 'GET') return detail(env, url, user);
   if (pathname === '/api/admin/item/status' && m === 'POST') return setStatus(request, env, user, tools);
   if (pathname === '/api/admin/item/note' && m === 'POST') return addNote(request, env, user);

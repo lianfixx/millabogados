@@ -182,7 +182,9 @@ aquí. Usa el formato abierto DESIGN.md: por eso los apartados llevan su nombre 
 Si algo aquí choca con una instrucción actual de Emi, gana Emi y se corrige este archivo en el mismo cambio.
 
 Última revisión: 29 de diciembre de 2026. Emi pidió volver a la portada original y a la esencia de la primera página, con
-menos texto («me gustaba la portada», «veo mucho texto»). Los doce puntos del 28 de diciembre siguen vigentes en lo demás.
+menos texto («me gustaba la portada», «veo mucho texto»). Los doce puntos del 28 de diciembre siguen vigentes en lo demás. Ese
+mismo día aprobó el resultado: «Le diste en el punto exacto, realmente me encanta la página, literal tienes todo lo que quería».
+Desde entonces se corrige y se cuida, no se rediseña.
 
 ## Overview
 
@@ -195,6 +197,20 @@ y mucho orden, hasta llegar a la asesoría virtual.
 - **Una sola acción en todo el sitio:** «Agendar asesoría».
 - **Regla de verdad:** nada inventado. Sin cifras, casos, reseñas, precios, sellos ni urgencias que no existan.
 - **Regla de plantilla:** si una pieza podría estar igual en la página de cualquier otro negocio, se quita o se cambia.
+
+**Cómo se llegó a esta página.** Sirve para no perderlo en el siguiente cambio. El método, para cualquier otra página de Emi, está en
+`docs/ESTANDAR_PAGINAS.md` del repositorio `lianfixx/MATRIZ`, apartado «Cuando la marca ya tiene su esencia».
+
+1. Se volvió a la portada original. Llevar la agenda a la primera pantalla resolvía más cosas y le quitó la esencia.
+2. El protagonista salió del logotipo. «Equilibrio 01» es la misma obra de la página original, ahora en 3D y con su silueta.
+3. Se quitó cerca de la mitad del texto. El detalle pasó a su página y una prueba no deja que el inicio vuelva a crecer.
+4. Cada sección se llama como lo que contiene. Los títulos que buscaban sonar cálidos fueron los que Emi quitó.
+5. Las áreas de atención son cinco nombres. En computadora, al señalar uno, su descripción aparece al lado; en teléfono quedan sólo los
+   nombres. Cada uno lleva a su página. Es el apartado que más le gustó.
+6. El oro quedó en muy pocos lugares y todo lo que se lee arranca en las mismas líneas verticales.
+
+Emi aprobó la versión del commit `9a4204f` el 29-dic-2026. Después sólo cambiaron las dos frases que pidió y las correcciones de la revisión.
+En `docs/referencia/` están las capturas del inicio a 1440, 1024 y 390 px: cualquier cambio se compara con ellas.
 
 ## Colors
 
@@ -254,7 +270,8 @@ título «Estrategia jurídica con rigor, claridad y visión.» en tres líneas,
 la escultura grande con dos órbitas finas detrás. Ocupa la primera pantalla completa en computadora. La agenda no va aquí.
 
 **El inicio se mira más de lo que se lee.** Cada sección lleva su título y, si acaso, una frase. El detalle vive en su
-página. Sin contar la agenda ni las fichas de áreas que no están a la vista, el inicio no pasa de unas 300 palabras.
+página. Sin contar la agenda ni las fichas de áreas que no están a la vista, el inicio no pasa de unas 300 palabras. Con las cinco
+fichas, menos de 420, y `tests/sitio.test.mjs` lo comprueba. Si entra una frase, sale otra. El tope no se mueve.
 
 | Tema | En el inicio | En su página |
 |---|---|---|
@@ -317,7 +334,8 @@ Nada en bucle y nada que secuestre el desplazamiento. Sólo se animan `transform
 
 ## Voice & Content Strategy
 
-1. El título de una sección es una frase corta que diría una persona del despacho, de ocho palabras o menos. Sin punto
+1. El título de una sección dice qué hay en ella con las palabras que cualquiera usaría, ocho o menos. «Nuestro equipo», no «Las
+   personas que te atienden». Tampoco una pregunta que se contesta con un enlace, como «¿Quieres proponernos una alianza?». Sin punto
    final, sin dos puntos y sin rótulo encima. La segunda línea va en oro en tres títulos como máximo (la firma, la asesoría y
    el contacto). Lo único que lleva rótulo y punto es la portada.
 2. Sin dos puntos en ningún texto del sitio. Una lista se convierte en una frase con «y», «porque» o «para». Las horas se

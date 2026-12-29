@@ -2,6 +2,38 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · los dos textos que no sonaban bien, el código civil, los días de atención y una auditoría a fondo
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «realmente me encanta la página», «“Las personas que te atienden” no me gusta ese texto», «“Quieres proponernos una alianza” lo mismo», «Revisa que absolutamente TODOS los botones funcionen», «Que todo esté listo para ejecución», y sus respuestas a los pendientes.
+- Textos que pidió:
+  - «Las personas que te atienden» y «Qué hace cada quien» pasan a «Nuestro equipo», con «Conocer al equipo».
+  - «¿Quieres proponernos una alianza?» pasa a «Para alianzas y proyectos empresariales, agenda con el Socio Director.»
+  - «Agenda los 365 días del año. Te atendemos en días hábiles.»
+- Legal: el Aviso (4.7) y los Términos (1.6) dicen que los contratos de la firma se rigen por el Código Civil del Estado de México, con su plazo de cinco años. La cláusula para el contrato está en `docs/PENDIENTES.md`, paso 8.
+- Servidor:
+  - Cambiar la contraseña de la bandeja cierra todas las sesiones, también la que se usa, y abre una nueva.
+  - Lo que se busca en la bandeja viaja en el cuerpo de la petición y no en la dirección, que queda en los registros. Un nombre largo o un correo ya no hacen fallar la búsqueda.
+  - Tope de 12 citas por hora en todo el sitio, además del que hay por conexión. Frena a quien quiera llenar la agenda; no lo impide.
+  - El límite de citas por correo ya no revela si ese correo tiene citas. Quien reintenta después de un corte recibe su folio aunque haya llegado al límite.
+  - El sitio deja de aceptar la agenda «ambos», que apartaba dos horarios a la vez.
+- Agenda y páginas:
+  - Si el horario se acaba de ocupar, el aviso queda a la vista también en Safari y Firefox.
+  - Un doble toque en la hora ya no manda el cursor al campo de abajo.
+  - Con el Socio Director, las preguntas y el cierre hablan de alianzas y empresas, no de un asunto legal.
+  - En el teléfono, la agenda ya no se mueve mientras carga la escultura.
+  - Con la letra al 200 % nada se sale de la pantalla a 390 px, y el correo cabe a 360 px.
+  - Mensajes y descripciones más claros en teléfono, verificación, Amparo, Corporativo y Laboral.
+  - Áreas de toque de 44 px en el enlace del Socio Director, en la página de error y en la bandeja.
+- Método: en `DESIGN.md`, «Cómo se llegó a esta página», con la versión que Emi aprobó y sus capturas en `docs/referencia/`.
+- Documentación: `docs/PENDIENTES.md` con las respuestas de Emi, los avisos del Panel y por qué no se pudo esconder el sitio viejo; `docs/OPERACION.md`, `docs/CLOUDFLARE.md` (mover `millabogados.com` sin error 1000, límites de D1), `docs/CALCOM.md` (dos agendas, no tres), `BACKEND_SPEC.md` y `CLAUDE_GUIDE.md` al día.
+- Dependencias: Wrangler 4.177.0.
+- Archivos: `public/` (páginas, `assets/app.js`, `assets/site.css`, `assets/bandeja.js`, `assets/bandeja.css`), `src/worker.js`, `src/admin.js`, `src/constantes.js`, `tests/worker.test.mjs`, `package.json`, `package-lock.json`, `DESIGN.md`, `BACKEND_SPEC.md`, `CLAUDE_GUIDE.md`, `docs/`, este registro. Sin migraciones.
+- Verificación en local (Node 24.22.3): `npm test` 150/150 y `npm run check` aprobados. Siete revisores y dos verificadores que no construyeron la página; las 59 fallas confirmadas del sitio, el Panel y los documentos se corrigieron. Revisor de páginas en las diez páginas y la de error, en siete tamaños, sin nada por arreglar: enlaces, botones uno por uno, teclado, sin JavaScript, sin tarjeta gráfica, accesibilidad y seguridad. Horario ocupado y doble toque repetidos en Chromium, WebKit y Firefox.
+- No comprobado: una cita enviada de verdad (la verificación de Cloudflare es para una persona), ni una Mac o un iPhone reales.
+- Publicación: a continuación, después de `panel-milla`.
+- Pendiente: (Emi) `docs/PENDIENTES.md`, empezando por el domicilio.
+
 ## 2026-12-29 · la portada original ya está publicada
 
 - Agente: Claude Code (sesión en la nube)

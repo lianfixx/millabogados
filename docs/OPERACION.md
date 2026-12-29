@@ -8,16 +8,26 @@ llamada y correo llegan directo a la firma. La parte técnica está en `docs/CLO
 - **La bandeja se revisa dos veces por día hábil:** una al empezar el día y otra después de las 4:15 de la tarde. El sitio
   cuenta con eso (ver «Qué fechas ofrece el sitio»). Se revisa aunque no llegue el aviso, porque el aviso puede fallar y hoy
   el sitio todavía no manda correos.
-- **Aviso automático.** La tarea programada «Bandeja de MILLA» (cuenta de Claude de Emi) cuenta lo pendiente de lunes a
+- **Aviso al momento.** El Panel de MILLA avisa al teléfono o a la computadora en cuanto entra una cita. Le llega a cada persona
+  activa del equipo que lo encendió en su dispositivo (Panel › «Ajustes» › «Activar avisos») y que puede ver las citas: en «Equipo», con
+  «Agenda y tareas» y «Todo lo de sus secciones». No dice nombres ni
+  asuntos. Es una ayuda y puede perderse, por ejemplo sin batería o sin red. Si en la bandeja aparece una cita de la que no llegó
+  aviso, entra a Panel › «Ajustes» › «Avisos de citas nuevas» y toca «Mandar una prueba». Si la prueba no llega, o si esa parte no
+  aparece, avísale a Claude: la causa queda 7 días en los registros de `panel-milla`.
+- **Aviso de respaldo.** La tarea programada «Bandeja de MILLA» (cuenta de Claude de Emi) cuenta lo pendiente de lunes a
   viernes a las 7:13 y a las 16:13, hora de la Ciudad de México. Si hay algo, avisa al teléfono con el enlace a la
-  bandeja. Sólo cuenta: no lee nombres, correos ni lo que contó la persona, y no escribe nada. No revisa fines de semana.
+  bandeja. También comprueba que el sitio abra y que la agenda dé horarios. No lee nombres, correos ni lo que contó la persona, y no
+  escribe nada. No revisa fines de semana.
 - **WhatsApp.** Al terminar, el sitio le ofrece a la persona mandar su folio por WhatsApp. Ese mensaje también avisa, pero no todas
   las personas lo mandan: la lista completa está en la bandeja.
-- **Quien atiende es una persona.** Mientras Emi no nombre a otra, los avisos le llegan a Emi.
+- **Quien atiende es una persona.** Los avisos al momento llegan a los usuarios activos del Panel (decisión de Emi, 29-dic-2026). El de
+  respaldo sólo le llega a Emi.
 - La tarea se apaga o se cambia en claude.ai/code/routines. Cuando el sitio ya mande correos, deja de hacer falta.
 
 ## Qué fechas ofrece el sitio
 
+- **La cita se pide cualquier día del año, a cualquier hora. La videollamada es en día hábil** (decisión de Emi, 29-dic-2026: se cierran los
+  días festivos que marca la ley). El sitio dice las dos cosas juntas.
 - Días hábiles, de lunes a viernes, a las 9 a. m., 11 a. m., 1 p. m. y 4 p. m., hora de la Ciudad de México. No ofrece los
   días de descanso obligatorio ni nada a más de 29 días.
 - **La primera fecha depende de la hora.** Quien pide la cita en día hábil antes de las 4 de la tarde puede elegir desde el
@@ -57,8 +67,9 @@ deseado». El 29 de diciembre de 2026 no había ninguno.
 - **Datos patrimoniales o financieros fuera de la agenda.** La casilla de la agenda ya da ese permiso. Si alguien los manda por
   otro medio, o si hacen falta más, pídele que te responda por escrito que autoriza usarlos para su asunto y guarda esa
   respuesta (art. 7 de la LFPDPPP).
-- **El contrato debe decir qué código civil lo rige**, el de la Ciudad de México o el del Estado de México. De eso depende
-  cuánto tiempo hay que guardar los datos (ver «Solicitudes de derechos ARCO»).
+- **El contrato debe decir que lo rige el Código Civil del Estado de México** (decisión de Emi, 29-dic-2026), con la conexión
+  real que lo justifica. La cláusula está en `docs/PENDIENTES.md`, paso 8. De eso depende cuánto tiempo hay que guardar los datos
+  (ver «Solicitudes de derechos ARCO»).
 - No pidas contraseñas ni documentos sensibles por correo o WhatsApp sin acordar antes un medio seguro: el Aviso de
   Privacidad promete indicarle a la persona cuál es.
 - Datos de niñas, niños o adolescentes: sólo edad o iniciales.
@@ -96,8 +107,10 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
   solicitud ARCO del» y la fecha. Queda igual de bloqueado.
 - **Si hubo un contrato con la persona, el bloqueo puede durar más,** hasta que prescriban las acciones de ese contrato. El
   plazo cuenta desde que la obligación pudo exigirse y depende del código civil que rige el contrato:
-  - Ciudad de México: diez años por regla general (art. 1159 del Código Civil para el Distrito Federal).
-  - Estado de México: cinco años por regla general (art. 7.474 del Código Civil del Estado de México).
+  - Estado de México, que es el que rige los contratos de la firma (decisión de Emi, 29-dic-2026): cinco años por regla general
+    (art. 7.474 del Código Civil del Estado de México).
+  - Ciudad de México: diez años por regla general (art. 1159 del Código Civil para el Distrito Federal). Se usa si el contrato lo dice,
+    si no dice qué ley lo rige o si nada del asunto toca el Estado de México, porque entonces la elección es discutible.
 
   Hay acciones con plazos más cortos, como el cobro de honorarios, que prescribe en dos años en las dos entidades (arts.
   1161, fracción I, y 7.475, fracción I), pero manda el plazo más largo que aplique. La copia del sitio se borra en la fecha

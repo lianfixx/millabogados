@@ -30,7 +30,6 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
 3. **Crear los tipos de evento** (Event Types › New), uno por agenda:
    - «Videollamada · Abogada Titular»
    - «Videollamada · Socio Director»
-   - «Videollamada · Coordinación conjunta» (ver «Coordinación conjunta» abajo)
 
    En cada uno: duración de 60 minutos; ubicación Cal Video o Google Meet; disponibilidad de lunes a viernes de 09:00
    a 17:00 con zona horaria America/Mexico_City; **requiere confirmación** activado; aviso mínimo de 12 horas (el sitio ya
@@ -45,8 +44,7 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
 
 ## Lo que hace Claude
 
-8. Pone los números en `CAL_EVENT_ERIKA` y `CAL_EVENT_SOCIOS` de `wrangler.jsonc` (`CAL_EVENT_AMBOS` se queda vacío hasta
-   resolver «Coordinación conjunta»), corre las
+8. Pone los números en `CAL_EVENT_ERIKA` y `CAL_EVENT_SOCIOS` de `wrangler.jsonc`, corre las
    pruebas y publica como indica `docs/CLOUDFLARE.md` (publicar después no borra el secreto).
 9. Comprueba que `GET /api/advisory` responde con `"source": "calendar"` en cada agenda configurada.
 
@@ -64,10 +62,6 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
   política de Cal.com dónde guarda los datos y, si cambia algo de lo que dice el Aviso, publicar una versión nueva.
 - **Las citas entran por el sitio.** No compartas la página pública de Cal.com: en el sitio están el aviso de
   privacidad, las casillas de consentimiento y la verificación contra programas automatizados.
-- **Coordinación conjunta.** Para que esa agenda respete los calendarios de las dos personas, los dos calendarios
-  deben estar conectados a la cuenta o hace falta un equipo de Cal.com con evento colectivo. Antes de crear un equipo,
-  revisar en cal.com/pricing si tiene costo: contratar es decisión de Emi. Mientras tanto, `CAL_EVENT_AMBOS` se deja
-  vacío y esa agenda sigue en modo local.
 - **Versiones de la API.** La documentación de Cal.com exige `cal-api-version` 2024-09-04 para consultar horarios y
   2026-02-25 para crear y cancelar reservas; la de reservas está en `src/constantes.js` y la de
   horarios en `src/worker.js`, las dos con pruebas. Si Cal.com cambia de versión,

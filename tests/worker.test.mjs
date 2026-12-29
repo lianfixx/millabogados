@@ -126,6 +126,10 @@ const advisory = (over = {}) => ({
   company: '', privacyAccepted: true, turnstileToken: '', source: 'Directo', relatedParties: '', thirdPartyDataDeclared: true, ...over,
 });
 
+// Folio anterior de coordinación conjunta: el sitio ya no los recibe, pero los que existan siguen ocupando las dos agendas.
+const volverAmbos = (reference) => env.DB._db.prepare("UPDATE advisory_requests SET recipient = 'ambos', topic = 'Alianza profesional' WHERE reference = ?").run(reference);
+const buscar = (cookie, q, type = 'contact', status = '') => adm('/api/admin/items', cookie, { method: 'POST', body: { type, status, q } });
+
 test('buzón retirado: /api/contact responde 410 a cualquier método, sin leer el cuerpo, sin guardar nada ni llamar a la verificación', async () => {
   env.TURNSTILE_SECRET = 'prueba';
   const { DB } = env;
@@ -172,7 +176,7 @@ test('agenda: rechaza lo que falta o no es válido y dice qué corregir, sin dos
     [{ name: 'X' }, 'Escribe tu nombre completo.'],
     [{ name: 'X'.repeat(121) }, 'Uno de los campos es demasiado largo.'],
     [{ email: 'no-es-correo' }, 'Escribe un correo válido para responderte.'],
-    [{ phone: 'llámame' }, 'En el teléfono usa sólo números, espacios y el signo +.'],
+    [{ phone: 'llámame' }, 'Revisa el teléfono. Escríbelo completo, con lada y sin letras.'],
     [{ privacyAccepted: false }, 'Marca la casilla del Aviso de Privacidad para continuar.'],
     [{ recipient: 'otra' }, 'Elige el tema de tu asunto.'],
     [{ topic: 'Tema inventado' }, 'Elige el tema de tu asunto.'],
@@ -305,7 +309,7 @@ test('agenda: devuelve horarios hábiles dentro de la ventana y rechaza rangos i
   assert.equal((await call('/api/advisory?recipient=erika&start=2026-02-30&end=2026-03-01')).res.status, 400);
 });
 
-test('agenda: registra la solicitud, ocupa el horario y «ambos» bloquea las dos agendas', async () => {
+test('agenda: registra la solicitud, ocupa su horario y un folio anterior de «ambos» ocupa las dos agendas', async () => {
   const body = advisory();
   const first = await call('/api/advisory', { method: 'POST', body });
   assert.equal(first.res.status, 201);
@@ -316,10 +320,54 @@ test('agenda: registra la solicitud, ocupa el horario y «ambos» bloquea las do
   const d = body.requestedDate;
   const erika = (await call(`/api/advisory?recipient=erika&start=${d}&end=${d}`)).data.availability[d];
   const socios = (await call(`/api/advisory?recipient=socios&start=${d}&end=${d}`)).data.availability[d];
-  const ambos = (await call(`/api/advisory?recipient=ambos&start=${d}&end=${d}`)).data.availability[d];
   assert.ok(!erika.includes('09:00'));
   assert.ok(socios.includes('09:00'), 'la agenda del Socio Director sigue libre');
-  assert.ok(!ambos.includes('09:00'), 'la coordinación conjunta requiere ambas agendas');
+  volverAmbos(first.data.reference);
+  for (const recipient of ['erika', 'socios']) {
+    assert.ok(!(await call(`/api/advisory?recipient=${recipient}&start=${d}&end=${d}`)).data.availability[d].includes('09:00'), recipient);
+  }
+  const socio = await call('/api/advisory', { method: 'POST', body: advisory({ recipient: 'socios', topic: 'Alianzas estratégicas', email: 'otra@example.com' }) });
+  assert.equal(socio.res.status, 409);
+});
+
+test('agenda: el sitio ya no recibe «ambos», que ocupaba dos agendas con una sola solicitud', async () => {
+  const d = firstOpenSlot();
+  assert.equal((await call(`/api/advisory?recipient=ambos&start=${d}&end=${d}`)).res.status, 400);
+  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ recipient: 'ambos', topic: 'Alianza profesional' }) })).res.status, 400);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
+});
+
+test('agenda: nadie puede apartar toda la agenda en poco tiempo, aunque cambie de conexión y de correo', async () => {
+  const horarios = horariosLibres(16);
+  const { error } = console;
+  const avisos = [];
+  console.error = (...a) => avisos.push(a.join(' '));
+  try {
+    const pedir = (i) => worker.fetch(reqFrom(`203.0.113.${100 + i}`, '/api/advisory', { method: 'POST', body: advisory({ ...horarios[i], email: `persona${i}@example.com` }) }), env);
+    for (let i = 0; i < 12; i++) assert.equal((await pedir(i)).status, 201);
+    const demas = await pedir(12);
+    assert.equal(demas.status, 503);
+    assert.match((await demas.json()).message, /WhatsApp/);
+    // Tampoco en ráfaga.
+    assert.ok((await Promise.all([13, 14, 15].map(pedir))).every((r) => r.status === 503));
+    assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 12);
+    assert.ok(avisos.some((a) => /agenda_saturada/.test(a)), 'queda un aviso en Issues');
+    assert.ok(!avisos.some((a) => /persona|203\.0/.test(a)), 'sin datos de nadie');
+    // Pasada la hora vuelve a recibir.
+    env.DB._db.prepare('UPDATE advisory_requests SET created_at = ?').run(new Date(Date.now() - 3700_000).toISOString());
+    assert.equal((await pedir(12)).status, 201);
+  } finally { console.error = error; }
+});
+
+test('agenda: el reintento de la última solicitud que cabía en la hora también recibe su folio', async () => {
+  const horarios = horariosLibres(6);
+  const pedir = (i) => worker.fetch(reqFrom('203.0.113.61', '/api/advisory', { method: 'POST', body: advisory({ ...horarios[i], email: `persona${i}@example.com` }) }), env);
+  let ultima;
+  for (let i = 0; i < 5; i++) { ultima = await pedir(i); assert.equal(ultima.status, 201); }
+  const repetida = await pedir(4);
+  assert.equal(repetida.status, 200);
+  assert.equal((await repetida.json()).reference, (await ultima.json()).reference);
+  assert.equal((await pedir(5)).status, 429, 'una distinta sí se detiene');
 });
 
 test('agenda: si se perdió la respuesta, repetir el mismo envío devuelve el mismo folio y no ocupa otro horario', async () => {
@@ -670,10 +718,10 @@ test('bandeja: rechaza estados heredados del prototipo', async () => {
   assert.throws(() => env.DB._db.prepare("UPDATE contact_messages SET status = 'inventado'").run(), /estado inválido/);
 });
 
-test('agenda: dos solicitudes simultáneas «erika» y «ambos» no ocupan el mismo horario', async () => {
+test('agenda: dos solicitudes simultáneas no ocupan el mismo horario', async () => {
   const [a, b] = await Promise.all([
     call('/api/advisory', { method: 'POST', body: advisory({ recipient: 'erika', topic: 'Fiscal' }) }),
-    worker.fetch(reqFrom('203.0.113.50', '/api/advisory', { method: 'POST', body: advisory({ recipient: 'ambos', topic: 'Alianza profesional', email: 'otra@example.com' }) }), env),
+    worker.fetch(reqFrom('203.0.113.50', '/api/advisory', { method: 'POST', body: advisory({ topic: 'Amparo', email: 'otra@example.com' }) }), env),
   ]);
   const codes = [a.res.status, b.status].sort();
   assert.deepEqual(codes, [201, 409]);
@@ -699,8 +747,9 @@ test('bandeja: reactivar una cita respeta el choque con «ambos»', async () => 
   const a = await call('/api/advisory', { method: 'POST', body: advisory({ recipient: 'erika' }) });
   const { cookie } = await adminLogin();
   await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'cancelled' } });
-  const b = await worker.fetch(reqFrom('203.0.113.51', '/api/advisory', { method: 'POST', body: advisory({ recipient: 'ambos', topic: 'Alianza profesional', email: 'otra@example.com' }) }), env);
+  const b = await worker.fetch(reqFrom('203.0.113.51', '/api/advisory', { method: 'POST', body: advisory({ recipient: 'socios', topic: 'Alianzas estratégicas', email: 'otra@example.com' }) }), env);
   assert.equal(b.status, 201);
+  volverAmbos((await b.json()).reference);
   const back = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'pending' } });
   assert.equal(back.res.status, 409);
 });
@@ -813,9 +862,28 @@ test('bandeja: las búsquedas quedan en la bitácora sin guardar el término', a
   await addAdmin();
   guardarMensaje();
   const { cookie } = await adminLogin();
-  await adm('/api/admin/items?type=contact&q=Ficticia', cookie);
+  const r = await buscar(cookie, 'ficticia');
+  assert.equal(r.data.items.length, 1, 'sin distinguir mayúsculas');
   const row = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'búsqueda'").get();
-  assert.ok(row && !/Ficticia/.test(row.detail));
+  assert.ok(row && !/Ficticia/i.test(row.detail));
+  assert.equal((await adm('/api/admin/items?type=contact&q=nadie', cookie)).data.items.length, 1, 'en la dirección no se busca: ahí el nombre quedaría en los registros');
+});
+
+test('bandeja: buscar un nombre largo o con signos funciona (D1 rechaza patrones de LIKE de más de 50 bytes)', async () => {
+  await addAdmin();
+  const largo = 'Procuraduría de Protección al Ambiente del Estado de México, Oficina 100%_A';
+  guardarMensaje({ related_parties: largo });
+  guardarMensaje({ name: 'Otra Persona', email: 'otra@example.com', related_parties: '' });
+  const { cookie } = await adminLogin();
+  const { prepare } = env.DB;
+  env.DB.prepare = (sql) => { assert.ok(!/\bLIKE \?/.test(sql), 'ninguna búsqueda usa LIKE con lo que escribe la persona'); return prepare(sql); };
+  for (const [q, n] of [[largo, 1], [largo.slice(0, 48), 1], [largo.slice(0, 49), 1], ['100%_A', 1], ['%', 1], ['_', 1], ['x'.repeat(200), 0], ['', 2]]) {
+    const r = await buscar(cookie, q);
+    assert.equal(r.res.status, 200, q);
+    assert.equal(r.data.items.length, n, q);
+  }
+  assert.equal((await buscar(cookie, '', 'contact', 'inventado')).res.status, 400);
+  assert.equal((await buscar('', 'x')).res.status, 401);
 });
 
 // ---------- Días inhábiles (art. 74 de la Ley Federal del Trabajo) ----------
@@ -1473,7 +1541,7 @@ test('agenda: un mismo correo no tiene más de dos citas vigentes', async () => 
   assert.equal((await pedir(b, { recipient: 'socios', topic: 'Alianzas estratégicas' })).status, 201);
   const tercera = await pedir(c, { email: 'PERSONA@example.com' });
   assert.equal(tercera.status, 409);
-  assert.deepEqual(await tercera.json(), { ok: false, message: 'Ya tienes dos citas pedidas con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp y danos tu folio.' }, 'sin «code»: cambiar de horario no lo resuelve');
+  assert.deepEqual(await tercera.json(), { ok: false, message: 'No pudimos apartar esta cita en línea. Escríbenos por WhatsApp o llámanos y la vemos contigo.' }, 'sin «code», porque cambiar de horario no lo resuelve, y sin decir que ese correo ya tiene citas');
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 2, 'no se guardó la tercera');
   env.DB._db.prepare("UPDATE advisory_requests SET status = 'cancelled' WHERE reference = ?").run(ref);
   assert.equal((await pedir(d)).status, 201, 'una cita cancelada ya no cuenta');
@@ -1936,8 +2004,12 @@ test('contraseña inicial: hasta cambiarla, la cuenta sólo consulta su sesión,
   const ok = await adm('/api/admin/password', n.cookie, { method: 'POST', body: { current: NUEVA, next: OTRA_NUEVA } });
   assert.equal(ok.res.status, 200);
   assert.equal(env.DB._db.prepare("SELECT must_change FROM admin_users WHERE email = 'nueva@example.com'").get().must_change, 0);
-  assert.equal((await adm('/api/admin/session', n.cookie)).data.mustChange, false);
-  assert.equal((await adm('/api/admin/items?type=contact', n.cookie)).res.status, 200, 'después del cambio ya trabaja');
+  const nueva = ok.res.headers.get('set-cookie').split(';')[0];
+  assert.match(ok.res.headers.get('set-cookie'), /^__Host-milla_bandeja=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=43200$/);
+  assert.notEqual(nueva, n.cookie);
+  assert.equal((await adm('/api/admin/session', n.cookie)).res.status, 401, 'la cookie anterior deja de servir');
+  assert.equal((await adm('/api/admin/session', nueva)).data.mustChange, false);
+  assert.equal((await adm('/api/admin/items?type=contact', nueva)).res.status, 200, 'después del cambio ya trabaja');
 });
 
 test('migración 0005: las cuentas que no han cambiado su contraseña inicial quedan obligadas, lo suprimido antes se pide al Panel y los índices nuevos se usan', () => {
@@ -3018,11 +3090,12 @@ test('bloqueo: al suprimir, los datos se retiran del folio, quedan guardados apa
   assert.ok(!('ip_hash' in datos), 'la huella de conexión no se conserva');
   const ficha = await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie);
   assert.deepEqual(ficha.data.bloqueo, { hasta: b.vence_at, vacio: false });
-  for (const ruta of [`/api/admin/item?type=contact&ref=${ref}`, '/api/admin/items?type=contact', `/api/admin/items?type=contact&q=${encodeURIComponent('Persona')}`, '/api/admin/summary', '/api/admin/manual']) {
+  for (const ruta of [`/api/admin/item?type=contact&ref=${ref}`, '/api/admin/items?type=contact', '/api/admin/summary', '/api/admin/manual']) {
     const r = await adm(ruta, cookie);
     assert.equal(r.res.status, 200, ruta);
     assert.ok(!/Persona Ficticia|persona@example\.com|comillas/.test(JSON.stringify(r.data)), ruta);
   }
+  assert.equal((await buscar(cookie, 'Persona')).data.items.length, 0, 'lo suprimido no se encuentra');
   // Repetir la supresión no toca lo bloqueado ni alarga el plazo.
   await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } });
   assert.deepEqual(bloqueados(), [b]);

@@ -267,10 +267,12 @@
       } catch { return false; }
     };
     if (!conAceleracion()) return;
+    // En el teléfono, la escultura acompaña a los pasos sólo si se puede dibujar. Su lugar se aparta desde ahora: si se
+    // abriera al llegar el archivo, movería la agenda a quien ya tocó «Agendar asesoría».
+    seccion?.classList.add('con-escultura');
     // La imagen fija se ve desde el principio; la escultura la releva en la misma postura, sin que se note el cambio.
     const rendirse = () => {
       lugares.forEach((h) => h.classList.remove('viva'));
-      seccion?.classList.remove('con-escultura');
       obra?.lienzo.remove();
       obra = null;
     };
@@ -303,8 +305,6 @@
         obra = crearEscultura({ alPerder: rendirse });
         obra.dormir(true);
         lugares.forEach((h) => io.observe(h));
-        // En el teléfono, la escultura acompaña a los pasos sólo si se mueve con ellos.
-        seccion?.classList.add('con-escultura');
       } catch (err) { console.warn('Escultura: queda la imagen fija.', err); rendirse(); }
     };
     // Se pide cuando la página terminó de cargar, el navegador está desocupado y la escultura está cerca.
@@ -354,7 +354,7 @@
   // Mensaje según la familia del código de error de Turnstile (documentación de Cloudflare).
   const mensajeDeTurnstile = (code) => {
     const familia = Math.floor(Number(code) / 1000);
-    if (familia === 300 || familia === 600) return 'No pudimos confirmar que eres una persona. Recarga la página, donde sigue lo que escribiste. Si no funciona, prueba con otro navegador o escríbenos por WhatsApp.';
+    if (familia === 300 || familia === 600) return 'No pudimos confirmar que eres una persona. Recarga la página; lo que escribiste no se pierde. Si sigue igual, prueba con otro navegador o escríbenos por WhatsApp.';
     if (familia === 110 || familia === 400) return `La verificación no está disponible en este momento. Escríbenos por WhatsApp o a ${CORREO}.`;
     if (familia === 200) return `No se pudo cargar la verificación. Revisa tu conexión o desactiva el bloqueador de anuncios y vuelve a intentarlo. ${SIGUE_AQUI}`;
     return `No se pudo completar la verificación. Vuelve a intentarlo. ${SIGUE_AQUI}`;
@@ -546,10 +546,10 @@
   const mensajeDeError = (f) => {
     const v = f.validity;
     if (f.type === 'checkbox') return 'Marca la casilla del Aviso de Privacidad para continuar.';
-    if (v.valueMissing) return f.name === 'email' ? 'Escribe tu correo para poder responderte.' : f.name === 'name' ? 'Escribe tu nombre completo.' : 'Escribe unas líneas sobre tu asunto.';
+    if (v.valueMissing) return f.name === 'email' ? 'Escribe tu correo para poder responderte.' : f.name === 'name' ? 'Escribe tu nombre completo.' : 'Escribe unas líneas para saber de qué se trata.';
     if (v.tooShort || corto(f)) return f.name === 'name' ? 'Escribe tu nombre completo.' : `Escribe al menos ${f.minLength} caracteres. Llevas ${f.value.trim().length}.`;
     if (v.typeMismatch || (v.patternMismatch && f.name === 'email')) return 'El correo parece incompleto o mal escrito. Revísalo.';
-    if (v.patternMismatch) return 'En el teléfono usa sólo números, espacios y el signo +.';
+    if (v.patternMismatch) return 'Revisa el teléfono. Escríbelo completo, con lada y sin letras.';
     if (v.tooLong || lleno(f)) return `Aquí caben ${f.maxLength.toLocaleString('es-MX')} caracteres. Lo que pasa de ahí se corta.`;
     return 'Revisa este campo.';
   };
@@ -599,11 +599,13 @@
   const CON = {
     erika: {
       pregunta: '¿De qué trata tu asunto?',
+      asunto: ['Cuéntanos tu asunto en unas líneas', 'Incluye qué pasó, con qué persona o empresa y si hay un plazo o una audiencia cerca. Si hay menores de edad, escribe sólo su edad o sus iniciales. No incluyas datos de salud ni contraseñas.'],
       temas: [['Civil y Familiar', 'Familia, herencias o\u00a0bienes'], ['Laboral y Mercantil', 'Trabajo, contratos o\u00a0negocios'], ['Corporativo', 'Mi empresa'],
         ['Fiscal', 'Impuestos o el SAT'], ['Amparo', 'Amparo contra una autoridad'], ['Otra / Por identificar', 'Otro tema o no lo sé']],
     },
     socios: {
       pregunta: '¿De qué quieres hablar?',
+      asunto: ['Cuéntanos de qué se trata en unas líneas', 'Dinos qué empresa o institución es y qué te gustaría lograr. No incluyas datos de salud ni contraseñas.'],
       temas: [['Alianzas estratégicas', 'Una alianza con la firma'], ['Alta Dirección y gobierno', 'La dirección de mi empresa'], ['Desarrollo corporativo', 'La organización de mi empresa'],
         ['Expansión y crecimiento', 'El crecimiento de mi empresa'], ['Vinculación empresarial e institucional', 'Un proyecto con otra empresa o institución'], ['Proyecto conjunto / Por definir', 'Otro proyecto o no lo sé']],
     },
@@ -660,11 +662,11 @@
 
     const pregunta = titulo('');
     const temas = el('div', { class: 'opciones temas', role: 'group', 'aria-label': 'Tema' });
-    const conQuien = el('p', { class: 'ayuda' }, ['¿Tu asunto es legal? ',
-      el('button', { type: 'button', class: 'enlace', text: 'Agenda con la Abogada Titular', onclick: () => { cambiarCon('erika'); pregunta.focus({ preventScroll: true }); } })]);
+    const conQuien = el('p', { class: 'ayuda' }, ['Para asesoría legal, ',
+      el('button', { type: 'button', class: 'enlace', text: 'agenda con la Abogada Titular', onclick: () => { cambiarCon('erika'); pregunta.focus({ preventScroll: true }); } })]);
 
     // En el teléfono, el botón «Agendar asesoría» deja la vista en el panel: aquí se dice el medio y quién atiende.
-    const quienAtiende = el('p', { class: 'ayuda solo-telefono', text: 'Te atiende por videollamada Erika Berenice Milla Sánchez, Abogada Titular.' });
+    const quienAtiende = el('p', { class: 'ayuda solo-telefono' });
 
     const avisoFecha = el('p', { class: 'agenda-aviso', role: 'alert' });
     const estadoDias = el('div', { class: 'agenda-estado', 'aria-live': 'polite' });
@@ -675,6 +677,7 @@
 
     const campo = (id, etiqueta, control, { ancho = false, ayuda } = {}) => el('div', { class: `campo${ancho ? ' campo-ancho' : ''}` }, [
       el('label', { for: id, text: etiqueta }), control, ayuda ? el('p', { class: 'ayuda', id: `${id}-ayuda`, text: ayuda }) : null]);
+    const asunto = campo('agenda-asunto', CON.erika.asunto[0], el('textarea', { id: 'agenda-asunto', name: 'context', rows: 3, minlength: 20, maxlength: 5000, required: true, 'aria-describedby': 'agenda-asunto-ayuda' }), { ancho: true, ayuda: CON.erika.asunto[1] });
     const estado = el('div', { class: 'envio-estado', 'aria-live': 'polite' });
     const ENVIAR = 'Pedir la cita';
     const enviar = el('button', { class: 'boton boton-enviar', type: 'submit', text: ENVIAR });
@@ -688,14 +691,13 @@
           campo('agenda-nombre', 'Nombre completo', el('input', { id: 'agenda-nombre', name: 'name', type: 'text', autocomplete: 'name', minlength: 2, maxlength: 120, required: true }), { ancho: true }),
           campo('agenda-correo', 'Correo', el('input', { id: 'agenda-correo', name: 'email', type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 180, pattern: '[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}', required: true })),
           campo('agenda-telefono', 'WhatsApp o teléfono (opcional)', el('input', { id: 'agenda-telefono', name: 'phone', type: 'tel', autocomplete: 'tel', maxlength: 40, pattern: '[+\\(\\)\\d\\s.\\-]{7,40}' })),
-          campo('agenda-asunto', 'Cuéntanos tu asunto en unas líneas', el('textarea', { id: 'agenda-asunto', name: 'context', rows: 3, minlength: 20, maxlength: 5000, required: true, 'aria-describedby': 'agenda-asunto-ayuda' }), {
-            ancho: true, ayuda: 'Di qué pasó, quién es la otra persona o empresa y si hay un plazo o una audiencia cerca. A los menores de edad menciónalos sólo por su edad o sus iniciales, y no incluyas datos de salud ni contraseñas.' }),
+          asunto,
         ]),
         el('div', { hidden: true, 'aria-hidden': 'true' }, [el('label', { for: 'agenda-sitio', text: 'Deja este campo vacío' }), el('input', { id: 'agenda-sitio', name: 'sitio', type: 'text', tabindex: -1, autocomplete: 'off' })]),
         // Aviso simplificado antes de la casilla (art. 16, fracción II): fracciones I a IV del art. 15 y dónde está el integral.
         el('div', { class: 'aviso-corto' }, [
-          el('p', {}, [el('strong', { text: 'Aviso de privacidad simplificado.' }), ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tu contacto y lo que nos cuentes para revisar si podemos atender tu asunto, incluido si hay un conflicto de interés, y para coordinar la cita. También guardamos por qué canal llegaste, para organizar la atención, y hasta por 24 horas una huella seudonimizada de tu conexión, para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles ni usamos tus datos para publicidad.']),
-          el('p', { text: 'Al marcar la casilla aceptas que Cloudflare, que hace la verificación de seguridad, use por su cuenta datos técnicos de tu conexión para detectar programas automatizados. Si no lo aceptas, escríbenos por WhatsApp, teléfono o correo.' }),
+          el('p', {}, [el('strong', { text: 'Aviso de privacidad simplificado.' }), ' Yohualli Emiliano García Milla (MILLA ABOGADOS) es responsable de tus datos. Con tu consentimiento usamos tu nombre, tu contacto y lo que nos cuentes para revisar si podemos atender tu asunto y si hay algún conflicto de interés, y para coordinar la cita. También guardamos por qué canal llegaste, para organizar la atención, y hasta por 24 horas una huella seudonimizada de tu conexión, para evitar abusos. Sin tu consentimiento sólo los usamos para cumplir la ley y, si se formaliza el servicio, para administrarlo. No pedimos datos sensibles ni usamos tus datos para publicidad.']),
+          el('p', { text: 'Al marcar la casilla aceptas que Cloudflare, que hace la verificación de seguridad, use por su cuenta datos técnicos de tu conexión para detectar programas automatizados. Si no lo aceptas, llámanos o escríbenos por WhatsApp o correo.' }),
           el('p', {}, ['Para limitar el uso de tus datos o ejercer tus derechos escribe a ', aCorreo(), '. Lo demás está en el ', el('a', { href: '/aviso-de-privacidad', target: '_blank', text: 'aviso integral' }), '.'])]),
         el('label', { class: 'casilla' }, [el('input', { id: 'agenda-aviso', name: 'privacy', type: 'checkbox', required: true }),
           el('span', {}, ['Leí el ', el('a', { href: '/aviso-de-privacidad', target: '_blank', text: 'Aviso de Privacidad' }),
@@ -717,7 +719,7 @@
     const ENCABEZADO = [
       ['#asesoria-titulo span:first-child', 'Asesoría virtual'],
       ['.asesoria .dorado', 'con el Socio Director'],
-      ['.asesoria .entrada', 'Para proponernos una alianza o hablar de la dirección y el crecimiento de tu empresa.'],
+      ['.asesoria .entrada', 'Para hablar de una alianza, de un proyecto empresarial o de la dirección de tu empresa.'],
       ['.asesoria-quien', `Te atiende ${QUIEN.socios}.`],
     ].map(([donde, socios]) => { const nodo = document.querySelector(donde); return { nodo, socios, erika: nodo?.textContent }; }).filter((x) => x.nodo);
     const alSocio = document.querySelector('.asesoria-socio');
@@ -732,7 +734,9 @@
     const pintarTemas = () => {
       pregunta.textContent = CON[state.con].pregunta;
       conQuien.hidden = state.con !== 'socios';
-      quienAtiende.hidden = state.con === 'socios';
+      quienAtiende.textContent = `Te atiende por videollamada ${QUIEN[state.con]}.`;
+      asunto.querySelector('label').textContent = CON[state.con].asunto[0];
+      asunto.querySelector('.ayuda').textContent = CON[state.con].asunto[1];
       temas.replaceChildren(...CON[state.con].temas.map(([valor, dicho]) => el('button', {
         type: 'button', class: 'opcion', 'aria-pressed': String(state.tema === valor), onclick: () => { state.tema = valor; guardar(); pintarTemas(); avanzar(state.fecha && state.hora ? 3 : 2); },
       }, [dicho])));
@@ -798,6 +802,10 @@
       const t = performance.now();
       if (e.detail > 0 && toque.paso !== state.paso && (e.detail > 1 || t - toque.t < 500) && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) < 24) { e.preventDefault(); e.stopPropagation(); return; }
       toque = { t, x: e.clientX, y: e.clientY, paso: state.paso };
+    }, true);
+    // Tampoco pone el cursor en el campo que quedó debajo.
+    form.addEventListener('mousedown', (e) => {
+      if (toque.paso !== state.paso && performance.now() - toque.t < 500 && Math.hypot(e.clientX - toque.x, e.clientY - toque.y) < 24) e.preventDefault();
     }, true);
     const ir = (paso) => {
       const nuevo = posible(paso);
@@ -968,7 +976,7 @@
         el('p', { class: 'entrada agenda-cita', text: `${cuando}, hora de la Ciudad de México.` }),
         el('p', { text: `Te atiende ${QUIEN[cita.con]}.` }),
         el('div', { class: 'folio' }, [el('span', {}, ['Tu folio es ', folio]), el('span', { 'aria-live': 'polite' }, [copiar])]),
-        el('p', { text: `Te confirmamos la cita y te mandamos el enlace de la videollamada por correo${conTelefono ? ' o por WhatsApp' : ''}.${data.delivery?.email === 'sent' ? ' Ya te mandamos un correo con tu folio.' : ''} Mientras tanto, reúne los documentos que tengas del asunto.` }),
+        el('p', { text: `Te confirmamos la cita y te mandamos el enlace de la videollamada por correo${conTelefono ? ' o por WhatsApp' : ''}.${data.delivery?.email === 'sent' ? ' Ya te mandamos un correo con tu folio.' : ''}${cita.con === 'socios' ? '' : ' Mientras tanto, reúne los documentos que tengas del asunto.'}` }),
         el('a', { class: 'boton', href: `${WHATSAPP}?text=${encodeURIComponent(`Hola, pedí una ${cita.con === 'socios' ? 'cita con el Socio Director' : 'asesoría virtual'} para el ${cuando.replace(/\u00a0/g, ' ')}, hora de la Ciudad de México. Mi folio es ${data.reference}.`)}`, target: '_blank', rel: 'noreferrer', text: 'Enviar mi folio por WhatsApp' }),
         el('button', { type: 'button', class: 'enlace', text: 'Pedir otra cita', onclick: () => { state.paso = 1; state.movido = true; mostrar(); anotar('replaceState', nivel()); aLaVista('instant'); enfocarPaso(); } }));
     };
@@ -1025,7 +1033,9 @@
         // Si el problema es el horario, se vuelve a la fecha con lo demás intacto.
         if (err.code === 'slot_taken' || err.code === 'slot_invalid') {
           state.enviando = false;
-          state.hora = ''; guardar(); ir(2); anotar('replaceState', nivel()); avisoFecha.textContent = err.message; cargar();
+          state.hora = ''; guardar(); ir(2); anotar('replaceState', nivel()); avisoFecha.textContent = err.message;
+          // Safari cancela el desplazamiento suave al redibujar los horarios: se llega de golpe para que el aviso se vea.
+          aLaVista('instant'); cargar();
         } else avisar(err.message);
       } finally {
         fijar(false);

@@ -27,8 +27,15 @@ export const TOPICS = {
   ambos: ['Estrategia jurídica y directiva', 'Estructuración de proyecto empresarial', 'Prevención integral de riesgos', 'Alianza profesional', 'Otra / Por identificar'],
 };
 
+// Agendas que se pueden pedir desde el sitio. «ambos» queda en las listas de arriba sólo para leer folios anteriores:
+// ocupaba las dos agendas a la vez y la página ya no la ofrece.
+const AGENDAS_DEL_SITIO = ['erika', 'socios'];
+
 const MAX_BODY = 32 * 1024;
 const RATE_LIMIT_PER_HOUR = 5;
+// Citas nuevas por hora sumando todas las conexiones, muy por encima de lo normal en la firma. Frena a quien quiera
+// apartar toda la agenda con varias conexiones y da tiempo de verlo; no lo impide.
+const CITAS_POR_HORA = 12;
 const BOOKING_WINDOW_DAYS = 29;
 // Hora de la Ciudad de México hasta la que una solicitud alcanza a verse para el siguiente día hábil (bookingWindow).
 const HORA_DE_CORTE = 16;
@@ -350,7 +357,9 @@ async function calCreateBooking(env, recipient, row) {
 
 // ---------- Base de datos ----------
 const LIMITE_MSG = 'Recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.';
-const CITAS_VIGENTES_MSG = 'Ya tienes dos citas pedidas con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp y danos tu folio.';
+// No menciona el correo ni citas previas: quien escriba el correo de otra persona no debe enterarse de que ya nos buscó.
+const CITAS_VIGENTES_MSG = 'No pudimos apartar esta cita en línea. Escríbenos por WhatsApp o llámanos y la vemos contigo.';
+const AGENDA_SATURADA_MSG = 'En este momento no podemos recibir más citas en línea. Escríbenos por WhatsApp o llámanos y la vemos contigo.';
 const unaHoraAntes = () => new Date(Date.now() - 3600_000).toISOString();
 // Condición del límite por conexión para el INSERT: se comprueba en la misma sentencia que escribe (D1 ejecuta cada
 // sentencia de forma atómica), así una ráfaga simultánea no se lo salta. enforceRateLimit sólo adelanta el 429.
@@ -848,7 +857,7 @@ function validateCommon(body) {
   const phone = oneLine(body.phone, 40);
   if (name.length < 2) throw new HttpError(400, 'Escribe tu nombre completo.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Escribe un correo válido para responderte.');
-  if (phone && !PHONE_RE.test(phone)) throw new HttpError(400, 'En el teléfono usa sólo números, espacios y el signo +.');
+  if (phone && !PHONE_RE.test(phone)) throw new HttpError(400, 'Revisa el teléfono. Escríbelo completo, con lada y sin letras.');
   if (body.privacyAccepted !== true) throw new HttpError(400, 'Marca la casilla del Aviso de Privacidad para continuar.');
   return {
     name, email, phone,
@@ -867,8 +876,7 @@ async function handleAdvisoryGet(env, url) {
   const recipient = url.searchParams.get('recipient') || '';
   const start = url.searchParams.get('start') || '';
   const end = url.searchParams.get('end') || '';
-  // Object.hasOwn: «__proto__», «constructor» o «toString» no son agendas aunque el objeto los herede.
-  if (!Object.hasOwn(RECIPIENTS, recipient) || !isIsoDate(start) || !isIsoDate(end) || start > end || addDays(start, 31) < end) {
+  if (!AGENDAS_DEL_SITIO.includes(recipient) || !isIsoDate(start) || !isIsoDate(end) || start > end || addDays(start, 31) < end) {
     throw new HttpError(400, 'Rango inválido.');
   }
   const data = await availability(env, recipient, start, end);
@@ -881,7 +889,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const body = await readJson(request);
   const common = validateCommon(body);
   const recipient = oneLine(body.recipient, 20);
-  if (!Object.hasOwn(RECIPIENTS, recipient)) throw new HttpError(400, 'Elige el tema de tu asunto.');
+  if (!AGENDAS_DEL_SITIO.includes(recipient)) throw new HttpError(400, 'Elige el tema de tu asunto.');
   const topic = oneLine(body.topic, 80);
   if (!TOPICS[recipient].includes(topic)) throw new HttpError(400, 'Elige el tema de tu asunto.');
   const context = cleanText(body.context, 5000);
@@ -907,16 +915,17 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const ts = await verifyTurnstile(env, body.turnstileToken, request, 'cita');
   if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
 
-  const hash = await ipHash(request, env);
-  await enforceRateLimit(env, 'advisory_requests', hash);
   const ocupado = () => new HttpError(409, 'Ese horario se acaba de ocupar. Elige otro. Lo que escribiste sigue aquí.', 'slot_taken');
   // Si la respuesta de un envío anterior se perdió en el camino, reenviar lo mismo devuelve el folio ya guardado, no
-  // «se acaba de ocupar». Tiene que coincidir todo lo que la persona escribió.
+  // «se acaba de ocupar». Tiene que coincidir todo lo que la persona escribió. Va antes del límite por conexión: si ésa fue
+  // la última que cabía en la hora, el reintento también recibe su folio.
   const repetida = await env.DB.prepare(
     `SELECT reference, email_status FROM advisory_requests WHERE email = ?1 AND recipient = ?2 AND topic = ?3 AND requested_date = ?4
        AND requested_time = ?5 AND name = ?6 AND phone = ?7 AND context = ?8 AND status IN ('pending','confirmed') AND created_at > ?9`,
   ).bind(common.email, recipient, topic, requestedDate, requestedTime, common.name, common.phone, context, unaHoraAntes()).first();
   if (repetida) return json(200, { ok: true, reference: repetida.reference, delivery: { email: /acuse:sent/.test(repetida.email_status || '') ? 'sent' : 'omitido' } });
+  const hash = await ipHash(request, env);
+  await enforceRateLimit(env, 'advisory_requests', hash);
   const { availability: free, calendarUnavailable } = await availability(env, recipient, requestedDate, requestedDate, now);
   if (!(free[requestedDate] || []).includes(requestedTime)) throw ocupado();
 
@@ -926,8 +935,9 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   try {
     reference = await insertWithReference(env, 'CITA', (ref) => env.DB.prepare(
       // Reserva atómica: sólo inserta si nadie ocupa ese horario en las agendas afectadas («ambos» ocupa la de la
-      // Abogada Titular y la del Socio Director), si la conexión no pasó del límite por hora y si el correo no tiene
-      // ya MAX_CITAS_VIGENTES citas vigentes. Todo en la misma sentencia, para que una ráfaga no se lo salte.
+      // Abogada Titular y la del Socio Director), si la conexión no pasó del límite por hora, si el correo no tiene ya
+      // MAX_CITAS_VIGENTES citas vigentes y si en la última hora no entraron CITAS_POR_HORA. Todo en la misma sentencia,
+      // para que una ráfaga no se lo salte.
       `INSERT INTO advisory_requests (reference, created_at, recipient, topic, requested_date, requested_time, name, email, phone,
         context, related_parties, third_party_declared, privacy_accepted, privacy_version, source, ip_hash, status)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, 1, ?16, ?12, ?13, 'pending'
@@ -935,7 +945,8 @@ async function handleAdvisoryPost(request, env, url, ctx) {
          AND status IN ('pending','confirmed') AND (recipient = ?3 OR recipient = 'ambos' OR ?3 = 'ambos'))
        AND ${dentroDelLimite('advisory_requests', 13, 14)}
        AND (SELECT COUNT(*) FROM advisory_requests WHERE email = ?8 AND status IN ('pending','confirmed')
-         AND requested_date >= ?15) < ${MAX_CITAS_VIGENTES}`,
+         AND requested_date >= ?15) < ${MAX_CITAS_VIGENTES}
+       AND (SELECT COUNT(*) FROM advisory_requests WHERE created_at > ?14) < ${CITAS_POR_HORA}`,
     ).bind(ref, createdAt, recipient, topic, requestedDate, requestedTime, common.name, common.email, common.phone,
       context, common.relatedParties, common.source, hash, since, today, AVISO_VERSION));
   } catch (err) {
@@ -946,10 +957,16 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     // No se insertó: se distingue si fue el límite por conexión, el tope de citas del correo o el horario.
     const motivo = await env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM advisory_requests WHERE ip_hash = ?1 AND created_at > ?2) AS envios,
-              (SELECT COUNT(*) FROM advisory_requests WHERE email = ?3 AND status IN ('pending','confirmed') AND requested_date >= ?4) AS vigentes`,
+              (SELECT COUNT(*) FROM advisory_requests WHERE email = ?3 AND status IN ('pending','confirmed') AND requested_date >= ?4) AS vigentes,
+              (SELECT COUNT(*) FROM advisory_requests WHERE created_at > ?2) AS todas`,
     ).bind(hash, since, common.email, today).first();
     if ((motivo?.envios || 0) >= RATE_LIMIT_PER_HOUR) throw new HttpError(429, LIMITE_MSG);
     if ((motivo?.vigentes || 0) >= MAX_CITAS_VIGENTES) throw new HttpError(409, CITAS_VIGENTES_MSG);
+    if ((motivo?.todas || 0) >= CITAS_POR_HORA) {
+      // Sin datos de nadie: sólo avisa en Issues que la agenda llegó al tope.
+      console.error('agenda_saturada', `${CITAS_POR_HORA} solicitudes en una hora`);
+      throw new HttpError(503, AGENDA_SATURADA_MSG);
+    }
     throw ocupado();
   }
   queuePanel(ctx, env, reference, 'cita');
