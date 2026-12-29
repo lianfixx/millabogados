@@ -71,14 +71,14 @@ millabogados/
 2. **La firma.** «Te decimos las cosas como son».
 3. **Áreas de atención**, resumidas. El detalle vive en `/servicios`.
 4. **El método.** «Así llevamos tu asunto», en cuatro pasos, con la escultura.
-5. **El equipo.** «Aquí sabes quién te atiende». Qué hace cada persona está en `/diferenciadores#personas`.
-6. **Diferenciadores.** «Lo que puedes exigirnos». El detalle vive en `/diferenciadores`.
+5. **El equipo.** «Las personas que te atienden». Qué hace cada persona está en `/diferenciadores#personas`.
+6. **Diferenciadores.** «A qué nos comprometemos». El detalle vive en `/diferenciadores`.
 7. **Asesoría virtual** (`id="asesoria-virtual"`). A un lado, quién te atiende y el enlace a la cita con el Socio Director
    (`/?con=socios#agenda`, también en `/servicios/corporativo`); al otro, la agenda (`id="agenda"`) en tres pasos:
    1. De qué trata tu asunto. Seis opciones con palabras de la persona; el valor que recibe el servidor es el de siempre
       (`TOPICS` en `src/worker.js`).
    2. Cuándo te queda bien. Ocho días y las horas libres de cada uno.
-   3. A dónde te confirmamos. Nombre, correo, tu asunto y la casilla del Aviso; el teléfono es opcional. El botón dice «Pedir la
+   3. Cómo te confirmamos la cita. Nombre, correo, tu asunto y la casilla del Aviso; el teléfono es opcional. El botón dice «Pedir la
       cita», porque la firma todavía tiene que confirmarla.
 8. **Pie con el contacto** (`id="contacto"`): teléfono, WhatsApp, correo y zona de atención. No hay formulario de contacto.
 
@@ -92,6 +92,9 @@ veces por día hábil (`docs/OPERACION.md`): si cambia una, cambia la otra.
 El estilo y el espíritu son los de millabogados.com, sin React. La escultura «Equilibrio 01» es la misma obra, ahora en 3D:
 con la misma silueta del dibujo, en equilibrio en la portada y armándose por pasos en el método. Sólo aparece en esos dos lugares. Con movimiento
 reducido, ahorro de datos o sin tarjeta gráfica se ve su imagen fija.
+
+La imagen fija (`public/media/equilibrio-01-640` y `-1280`, en AVIF y WebP) es una foto del mismo modelo en reposo, con
+`foto(true)` de `tools/escultura/escultura.js`. Si cambia el modelo se toma otra vez, para que el relevo no se note.
 
 ---
 

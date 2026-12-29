@@ -222,9 +222,10 @@ Dos familias, siempre servidas desde el propio sitio (`/fonts/`).
 
 | Uso | Teléfono | Computadora |
 |---|---|---|
-| Título de la portada | 48 a 58 px | 86 a 92 px |
-| Título de una página interior | 36 px | 65 a 68 px |
+| Título de la portada | 48 a 58 px | 81 a 92 px |
+| Título de una página interior | 42 px | 71 a 76 px |
 | Título de sección | 38 px | 60 a 68 px |
+| Título de cada compromiso en `/diferenciadores` | 32 px | 45 a 48 px |
 | Nombre de persona o de paso | 26 a 28 px | 34 a 40 px |
 | Nombre de servicio | 24 px | 28 px |
 | Párrafo de entrada | 17 px | 19 px |
@@ -241,11 +242,11 @@ espaciadas sólo se usan en la portada (rótulo, lugar, «Equilibrio 01» y «Ex
 - **Debajo de 960 px, una columna** con el mismo margen en toda la página.
 - Título y párrafo de una misma fila comparten la línea base. Las listas empiezan a la altura del título.
 - Ancho máximo de contenido: 1248 px. Aire vertical por sección: 112 px en computadora y 72 px en teléfono.
-- Los servicios de cada área usan tres columnas iguales con el mismo hueco, y «Lo que puedes exigirnos», cuatro.
+- Los servicios de cada área usan tres columnas iguales con el mismo hueco.
 - Las listas se separan con líneas de 1 px, no con cajas ni tarjetas.
 - El encabezado va de lado a lado, con una línea dorada debajo. El logotipo y el botón quedan sobre los ejes de la rejilla.
 
-**Orden del inicio:** portada, la firma, áreas de atención, el método, el equipo, lo que puedes exigirnos, asesoría virtual
+**Orden del inicio:** portada, la firma, áreas de atención, el método, el equipo, los compromisos, asesoría virtual
 con la agenda y el contacto, que es el pie. Es el orden de la página original.
 
 **La portada es la original y no se cambia sin que Emi lo pida.** A la izquierda, el rótulo «Firma jurídica boutique», el
@@ -258,7 +259,7 @@ página. Sin contar la agenda ni las fichas de áreas que no están a la vista, 
 | Tema | En el inicio | En su página |
 |---|---|---|
 | Áreas de atención | Índice de las cinco áreas; al señalar una, el panel muestra su enfoque y sus temas | `/servicios`: cada área completa y «Encuentra tu asunto» |
-| Diferenciadores | Cuatro títulos | `/diferenciadores`: qué significa cada uno, qué hace cada persona y qué no hacemos |
+| Diferenciadores | Cuatro compromisos, dos y dos | `/diferenciadores`: qué significa cada uno y qué hace cada persona |
 | Un área concreta | Su nombre y su enlace | `/servicios/<área>`, con la agenda ya en ese tema |
 
 Al llegar a la agenda, las seis opciones de la primera pregunta deben caber en la pantalla de cualquier teléfono desde
@@ -304,6 +305,7 @@ El movimiento explica o confirma. Si no hace ninguna de las dos cosas, se quita.
 - Es un solo lienzo que se muda. Dibuja sólo cuando se ve y cuando algo cambia.
 - Con «Reducir movimiento», ahorro de datos o sin tarjeta gráfica queda la imagen fija de la misma escultura. three.js se
   descarga cuando la página ya se puede leer y usar.
+- La imagen fija y el 3D son iguales en reposo, así que el relevo es de golpe, sin fundido.
 
 **Lo demás acompaña:** la portada entra una vez, los pasos de la agenda se deslizan en la dirección en que se avanza, el
 panel de áreas se cruza al cambiar, el botón hace una onda al tocarlo y entre páginas el encabezado se queda quieto.
@@ -316,8 +318,8 @@ Nada en bucle y nada que secuestre el desplazamiento. Sólo se animan `transform
 ## Voice & Content Strategy
 
 1. El título de una sección es una frase corta que diría una persona del despacho, de ocho palabras o menos. Sin punto
-   final, sin dos puntos y sin rótulo encima. Su segunda línea puede ir en oro. Lo único que lleva rótulo y punto es la
-   portada.
+   final, sin dos puntos y sin rótulo encima. La segunda línea va en oro en tres títulos como máximo (la firma, la asesoría y
+   el contacto). Lo único que lleva rótulo y punto es la portada.
 2. Sin dos puntos en ningún texto del sitio. Una lista se convierte en una frase con «y», «porque» o «para». Las horas se
    escriben «11 a. m.».
 3. Sin frases de lema. Quedan fuera los pares opuestos («no X, sino Y»), las tres palabras abstractas seguidas y el remate
@@ -349,12 +351,13 @@ Las reglas 1, 2 y 8 se comprueban solas en `tests/sitio.test.mjs`.
    dos columnas en el teléfono. Tocar una avanza.
 2. «¿Cuándo te queda bien?» Ocho días a la vista, el primero ya abierto con sus horas, y «Ver más fechas». Sólo aparece lo
    que se puede pedir.
-3. «¿A dónde te confirmamos?» Nombre, correo, teléfono si quiere y unas líneas del asunto.
+3. «¿Cómo te confirmamos la cita?» Nombre, correo, teléfono si quiere y unas líneas del asunto.
 
 Lo elegido queda arriba con «Cambiar». «Volver» y el botón Atrás del navegador regresan un paso. Al final, la persona ve su
-día, quién la atiende, su folio, lo que sigue y un botón para mandarlo por WhatsApp. Si recarga la página, el folio sigue ahí. Al pie del panel siempre está qué hacer si hay prisa.
+día, quién la atiende, su folio, lo que sigue y un botón para mandarlo por WhatsApp. Si recarga la página, el folio sigue ahí. Al pie del panel está qué hacer si hay una audiencia
+o un plazo cerca. Antes de pedir la cita se dice que, si hay costo, se avisa por escrito.
 El tema principal es un asunto legal. La cita con el Socio Director queda en segundo plano, como un enlace al lado de la
-agenda y en Corporativo.
+agenda (debajo, en una columna) y en Corporativo. «Agendar asesoría» siempre abre el asunto legal.
 
 **Índice de áreas.** Cinco nombres grandes con número, cada uno enlace a su página. En computadora, el panel muestra una
 frase y sus temas; en teléfono quedan sólo los nombres.

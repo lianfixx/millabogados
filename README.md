@@ -16,7 +16,7 @@ npm test
 ## Qué hay
 
 El inicio va en este orden: portada con la escultura, la firma, áreas de atención, el método, el equipo, diferenciadores, asesoría
-virtual con la agenda (tres pasos: de qué trata, cuándo y a dónde te confirmamos) y el pie con el contacto (`id="contacto"`). La agenda es el único formulario y «Agendar
+virtual con la agenda (tres pasos: de qué trata, cuándo y cómo te confirmamos la cita) y el pie con el contacto (`id="contacto"`). La agenda es el único formulario y «Agendar
 asesoría» es el nombre del botón en todo el sitio.
 
 - `DESIGN.md`: el sistema de diseño. Se lee antes de cambiar cualquier pantalla.

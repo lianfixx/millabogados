@@ -17,8 +17,9 @@
   --noche:#182330;--noche-panel:#1b2836;--noche-pie:#0f1822;--noche-texto:#bfc7cf;--noche-linea:#ffffff24;
   --error:#8a2b1d;
   --serifa:"Cormorant Garamond",Georgia,serif;--sans:Manrope,Arial,sans-serif;
-  --t1:clamp(2.25rem,1.5rem + 3vw,4.25rem);
-  --t2:clamp(2.375rem,1.65rem + 2.6vw,4.25rem);
+  /* El tope en vw evita que, con la letra al 200 %, una palabra larga se salga de la pantalla del teléfono. */
+  --t1:min(clamp(2.625rem,1.75rem + 3.6vw,4.75rem),14.5vw);
+  --t2:min(clamp(2.375rem,1.65rem + 2.6vw,4.25rem),14vw);
   --t3:clamp(1.5rem,1.42rem + .35vw,1.75rem);
   --entrada:clamp(1.0625rem,1.02rem + .18vw,1.1875rem);
   --chico:.875rem;
@@ -27,12 +28,12 @@
   --margen:max(clamp(1.25rem,6.667vw,6rem),env(safe-area-inset-left),env(safe-area-inset-right));
   --lado:max(var(--margen),calc((100% - 78rem)/2));
   --aire:clamp(4.5rem,3.2rem + 4.2vw,7rem);
-  --barra-alto:84px;
+  --barra-alto:90px;
   --encabezado:calc(var(--barra-alto) + env(safe-area-inset-top));
   --curva:cubic-bezier(.2,.7,.2,1);
   color-scheme:light;
 }
-@media (max-width:959px){:root{--barra-alto:68px}}
+@media (max-width:959px){:root{--barra-alto:76px}}
 @media (max-height:500px) and (orientation:landscape){:root{--barra-alto:52px;--aire:3.5rem}}
 
 /* ---------- Base ---------- */
@@ -114,7 +115,8 @@ button.enlace{padding-bottom:8px;margin-bottom:-8px}
 .encabezado{--tinte:#f9f5ece6;position:fixed;z-index:50;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1.5rem;height:var(--encabezado);padding:env(safe-area-inset-top) var(--lado) 0;border-radius:0;box-shadow:none;color:var(--tinta);transition:color .35s ease,background-color .35s ease;view-transition-name:encabezado}
 .encabezado:before{inset:auto 0 0;height:1px;padding:0;background:#d4a63a66;-webkit-mask:none;mask:none}
 .encabezado:after{display:none}
-.logo{position:relative;justify-self:start;display:block;width:65px;height:68px}
+/* El margen negativo descuenta el aire del archivo: la marca queda sobre el eje de la página. */
+.logo{position:relative;justify-self:start;display:block;width:74px;height:78px;margin-left:-5px}
 .logo img{width:100%;height:100%;object-fit:contain;transition:opacity .35s ease}
 .logo:after{content:"";position:absolute;inset:0;background:center/contain no-repeat;opacity:0;transition:opacity .35s ease}
 .encabezado.con-logo-claro .logo:after{background-image:url(/milla-logo-claro-160.webp);background-image:image-set(url(/milla-logo-claro-160.webp) 1x,url(/milla-logo-claro-240.webp) 3x)}
@@ -134,12 +136,12 @@ button.enlace{padding-bottom:8px;margin-bottom:-8px}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.encabezado.sobre-noche:not(.con-menu){background:#141e29}}
 @media (max-width:959px){
   .encabezado{grid-template-columns:1fr auto}
-  .logo{width:52px;height:55px}
+  .logo{width:62px;height:65px;margin-left:-4px}
   .menu-ancho,.encabezado>.boton:not(.boton-menu){display:none}
   .boton-menu{display:inline-flex;min-width:88px;background:#0000;color:var(--tinta);border-color:#1f2a3747}
   .boton-menu:hover:not(:disabled){background:#1f2a370d;border-color:var(--tinta)}
 }
-@media (max-height:500px) and (orientation:landscape){.logo{width:42px;height:44px}}
+@media (max-height:500px) and (orientation:landscape){.logo{width:42px;height:44px;margin-left:-3px}}
 
 /* ---------- Menú del teléfono ---------- */
 .menu-panel{position:fixed;z-index:40;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:2rem;padding:calc(var(--encabezado) + 1.5rem) var(--margen) calc(1.5rem + env(safe-area-inset-bottom));background:var(--marfil);overflow-y:auto;overscroll-behavior:contain;opacity:0;visibility:hidden;transform:translateY(-10px);transition:opacity .2s ease,transform .2s ease,visibility 0s .2s}
@@ -156,16 +158,17 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .portada .dos{align-items:center}
 .portada-rotulo,.portada-lugar{font-size:.75rem;font-weight:600;line-height:1.5;letter-spacing:.2em;text-transform:uppercase}
 .portada-rotulo{margin-bottom:1.5rem;color:var(--oro-oscuro)}
-.portada h1{font-size:clamp(3.25rem,min(6vw,11.5svh),5.75rem);line-height:.92;letter-spacing:-.038em;text-wrap:wrap}
+@media (min-width:600px){.portada-rotulo{font-size:.8125rem;letter-spacing:.26em}}
+.portada h1{font-size:clamp(3.25rem,min(6.7vw - 5px,11.5svh),5.75rem);line-height:.92;letter-spacing:-.038em;text-wrap:wrap}
 .portada h1 span{display:block}
 .portada .entrada{margin-top:1.75rem;max-width:31rem}
 .portada .acciones{margin-top:2.25rem;gap:1rem}
 .portada-lugar{margin-top:2.25rem}
 .portada-obra{position:relative;display:grid;justify-items:center;margin-inline:-1.5rem}
-.portada .escultura{height:min(76svh,45rem);min-height:24rem}
-.portada-nombre{position:absolute;right:1.5rem;bottom:-.5rem;display:flex;gap:1.25rem;font-size:.6875rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase}
+.portada .escultura{height:min(76svh,100svh - var(--encabezado) - 6rem,45rem);min-height:24rem}
+.portada-nombre{position:absolute;right:1.5rem;bottom:4%;display:flex;gap:1.25rem;font-size:.75rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase}
 .portada-nombre span{color:var(--oro-oscuro)}
-.explorar{position:absolute;left:50%;bottom:0;display:flex;align-items:center;gap:1rem;min-height:64px;padding:0 1rem;transform:translateX(-50%);font-size:.6875rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;text-decoration:none}
+.explorar{position:absolute;left:50%;bottom:0;display:flex;align-items:center;gap:1rem;min-height:64px;padding:0 1rem;transform:translateX(-50%);font-size:.75rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;text-decoration:none}
 .explorar i{width:1px;height:28px;background:linear-gradient(var(--oro),#0000)}
 @media (max-width:959px){
   .portada{min-height:0;padding:calc(var(--encabezado) + 2rem) var(--lado) 2.5rem}
@@ -182,13 +185,18 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
   .portada .escultura{width:min(100%,27rem);height:auto;min-height:0}
   .explorar{display:none}
 }
+/* iPad vertical: la portada llena la pantalla y la escultura crece con ella. */
+@media (min-width:600px) and (max-width:959px){
+  .portada{min-height:min(100svh,75rem);padding-top:calc(var(--encabezado) + 3rem)}
+  .portada .escultura{width:clamp(27rem,(100svh - var(--encabezado) - 35.25rem)*.947,32rem)}
+}
 @media (max-width:480px){.portada .acciones{display:grid;grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- La firma ---------- */
-.firma .dos{align-items:end}
 .firma .entrada{margin-top:1.75rem}
 .tres{border-top:1px solid var(--linea)}
 .tres li{padding:1rem 0 1.125rem;border-bottom:1px solid var(--linea);font-family:var(--serifa);font-size:var(--t3);font-weight:500;line-height:1.2}
+@media (min-width:960px){.tres{display:grid;grid-auto-rows:1fr}.tres li{display:grid;align-items:center}}
 @media (max-width:959px){.firma .entrada{margin-top:1.25rem}}
 
 /* ---------- Asesoría virtual ---------- */
@@ -200,7 +208,8 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .asesoria{overflow-anchor:none}
 .asesoria-lado{align-self:start}
 .asesoria .entrada{margin-top:1.75rem}
-.asesoria-quien{margin-top:1.25rem;max-width:27rem}
+.asesoria .asesoria-quien{margin-top:1.25rem;max-width:27rem}
+.solo-telefono{display:none}
 .asesoria-socio{margin-top:2.5rem;max-width:27rem}
 .asesoria-socio a{display:table;margin-top:.25rem;color:var(--tinta);font-weight:500;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:var(--oro-oscuro)}
 /* Al contestar, el panel crece: el título acompaña a la persona hasta el final. */
@@ -208,19 +217,25 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 @media (max-width:959px){
   .asesoria .dos{gap:1.5rem}
   .asesoria .entrada{margin-top:1rem}
-  .asesoria-quien,.asesoria-socio{margin-top:.75rem}
+  /* Quién atiende se dice dentro del panel, que es a donde llega el botón. */
+  .asesoria .asesoria-quien{display:none}
+  .solo-telefono{display:block}
   .asesoria .orbita{top:4rem;right:-40%;width:110vw}
   .asesoria .orbita+.orbita{display:none}
   /* El lugar de la agenda y el de los horarios se guardan desde antes, para que la página no salte cuando llegan. */
   .asesoria div.agenda{min-height:25rem}
   .buscando{min-height:22rem}
 }
+/* En una columna, primero el asunto legal: el enlace al Socio Director va debajo de la agenda. */
+@media (max-width:959px) and (min-height:501px){.asesoria .dos{gap:0}.asesoria-lado{display:contents}.asesoria .agenda{margin-top:1.5rem}.asesoria-socio{order:1;margin-top:1.5rem}}
 
 /* ---------- Escultura ---------- */
 /* Los bordes se desvanecen: la sombra sale del cuadro y no debe verse cortada. */
 .escultura{position:relative;aspect-ratio:720/760}
-.escultura img{width:100%;height:100%;transition:opacity .5s ease}
-.escultura-lienzo{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .5s ease}
+.escultura picture{display:contents}
+.escultura img{width:100%;height:100%}
+/* El cambio es de golpe y con el lienzo ya dibujado: las dos imágenes son iguales, y un fundido haría un destello. */
+.escultura-lienzo{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .escultura.viva img{opacity:0}
 .escultura.viva .escultura-lienzo{opacity:1}
 
@@ -249,6 +264,9 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .opcion[aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:var(--marfil-alto)}
 @media (hover:hover){.opcion:hover:not([aria-pressed=true]){border-color:var(--tinta);box-shadow:inset 0 0 0 1px var(--tinta)}}
 .temas{flex:1 1 auto}
+/* Al elegir un día no se mueve la página: el aviso para lectores no ocupa lugar, y la barra del teléfono aquí está oculta. */
+.agenda-estado:has(>.solo-lector){position:absolute}
+@media (max-width:959.98px){.horas{scroll-margin-bottom:-72px}}
 @container agenda (min-width:30rem){.opciones{gap:12px}.temas .opcion{min-height:76px;font-size:1rem}}
 /* En computadora las seis respuestas son una lista: en dos columnas quedaban cajas altas y casi vacías. */
 @media (min-width:960px) and (min-height:720px){.temas{grid-template-columns:minmax(0,1fr)}.temas .opcion{min-height:52px;padding:8px 20px;justify-content:flex-start;text-align:left}}
@@ -320,7 +338,7 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .metodo .dos{grid-template-rows:auto 1fr;grid-template-areas:"titulo pasos" "escena pasos";row-gap:2rem}
 .metodo h2{grid-area:titulo}
 .metodo-escena{grid-area:escena;min-height:0}
-.metodo-escena .escultura{width:min(100%,27rem)}
+.metodo-escena .escultura{width:min(100%,27rem);margin-inline:auto}
 .metodo-pasos{grid-area:pasos;border-top:1px solid var(--linea)}
 .metodo-pasos li{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);gap:.375rem 0;align-items:baseline;padding:2.25rem 0 2.375rem;border-bottom:1px solid var(--linea)}
 .metodo-pasos li>*{grid-column:2}
@@ -348,13 +366,12 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .equipo-lista+.enlace{margin-top:2.25rem}
 @media (max-width:959px){.equipo-lista li{grid-template-columns:minmax(0,1fr);padding:1.375rem 0 1.5rem}.equipo-lista+.enlace{margin-top:1.5rem}}
 
-/* ---------- Qué esperar: cuatro columnas ---------- */
-.cuatro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2rem;margin-top:clamp(2rem,4vw,3.5rem)}
-.cuatro li{display:grid;gap:.625rem;align-content:start;padding-top:1.5rem;border-top:1px solid var(--linea)}
-.cuatro p{color:var(--tinta-suave);font-size:.9375rem;line-height:1.6}
-.cuatro+.enlace{margin-top:2.5rem}
-@media (max-width:959px){.cuatro{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:599px){.cuatro{grid-template-columns:minmax(0,1fr);gap:0;border-bottom:1px solid var(--linea)}.cuatro li{padding:1.25rem 0 1.375rem}.cuatro+.enlace{margin-top:1.75rem}}
+/* ---------- Compromisos: dos y dos, sobre los ejes de la página ---------- */
+.cuatro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--hueco);margin-top:clamp(2rem,4vw,3.5rem);border-bottom:1px solid var(--linea)}
+.cuatro li{padding:1.625rem 0 1.75rem;border-top:1px solid var(--linea)}
+.cuatro h3{font-size:clamp(1.625rem,1.45rem + .7vw,2.125rem);font-weight:400}
+.cuatro+.enlace{margin-top:2.25rem}
+@media (max-width:759.98px){.cuatro{grid-template-columns:minmax(0,1fr)}.cuatro li{padding:1.25rem 0 1.375rem}.cuatro+.enlace{margin-top:1.5rem}}
 
 /* ---------- Listas con línea: qué esperar, contacto, pasos de cada área ---------- */
 .lineas{border-top:1px solid var(--linea)}
@@ -410,6 +427,7 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 @media (max-width:759.98px){.inicio-pagina .indice a:last-child{grid-column:1/-1}}
 .indice a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px;line-height:1.3;text-align:center;border:1px solid var(--borde);border-radius:var(--r-control);font-size:.9375rem;font-weight:500;text-decoration:none;transition:background-color .22s,color .22s}
 .indice a[aria-current]{background:var(--tinta);border-color:var(--tinta);color:var(--marfil-alto)}
+@media (min-width:760px) and (max-width:959px){.inicio-pagina .indice a{padding-inline:4px;font-size:.875rem;white-space:nowrap}}
 @media (hover:hover){.indice a:hover:not([aria-current]){background:#1f2a370d;border-color:var(--tinta)}}
 .guia .dos{margin-bottom:2.5rem}
 .guia-lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--hueco);border-top:1px solid var(--linea)}
@@ -438,6 +456,7 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .cierre .nota{margin-top:2rem}
 .temas-uno{align-self:start;border-top:1px solid var(--linea)}
 .temas-uno li{padding:1.125rem 0;border-bottom:1px solid var(--linea);line-height:1.6}
+.razones h2{font-size:clamp(2rem,1.6rem + 1.5vw,3rem);line-height:1.06}
 .razones .dos+.dos{margin-top:5rem}
 @media (max-width:959px){.razones .dos+.dos{margin-top:3.5rem}}
 .no-esta{display:grid;align-content:center;gap:1.5rem;min-height:78svh}
@@ -462,15 +481,19 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 .legal-llamado{padding:1.25rem 1.5rem;border:1px solid var(--linea);border-radius:var(--r-panel);background:var(--marfil-alto)}
 @media (max-width:959px){.legal-indice{position:static}.legal .dos{gap:2.5rem}}
 
-/* ---------- Teléfono acostado: dos columnas ---------- */
+/* ---------- Teléfono acostado: dos columnas y el botón de agendar en el encabezado ---------- */
+@media (min-width:640px) and (max-width:959.98px) and (max-height:500px) and (orientation:landscape){.encabezado{grid-template-columns:1fr auto auto;gap:.75rem}.encabezado:not(.con-menu)>.boton:not(.boton-menu){display:inline-flex}}
 @media (min-width:640px) and (max-height:500px) and (orientation:landscape){
   .portada{padding:calc(var(--encabezado) + 1rem) var(--lado) 1.5rem}
   .portada .dos,.asesoria .dos{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem 2rem}
-  .portada h1{font-size:clamp(2.25rem,6vw,3.25rem)}
+  .portada h1{font-size:clamp(2.125rem,5vw,3.25rem)}
   .portada-rotulo{margin-bottom:.75rem}
   .asesoria h2{font-size:2rem}
-  .portada .entrada{margin-top:1rem;font-size:1rem}
-  .portada .acciones{display:flex;margin-top:1rem}
+  .asesoria .asesoria-quien{display:block}
+  .solo-telefono{display:none}
+  .portada .entrada{margin-top:.625rem;font-size:1rem}
+  .portada .acciones{display:flex;margin-top:.875rem}
+  .portada .acciones .boton{min-height:48px;padding:8px 20px}
   .portada .escultura{height:calc(100svh - var(--encabezado) - 3rem);width:auto}
   .portada-lugar{display:none}
   .agenda{padding:1rem}

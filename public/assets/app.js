@@ -604,8 +604,8 @@
     },
     socios: {
       pregunta: '¿De qué quieres hablar?',
-      temas: [['Alianzas estratégicas', 'Una alianza con la firma'], ['Alta Dirección y gobierno', 'Cómo dirigir mi empresa'], ['Desarrollo corporativo', 'Organizar mejor mi empresa'],
-        ['Expansión y crecimiento', 'Hacer crecer mi empresa'], ['Vinculación empresarial e institucional', 'Trabajar con otra empresa o institución'], ['Proyecto conjunto / Por definir', 'Otro proyecto o no lo sé']],
+      temas: [['Alianzas estratégicas', 'Una alianza con la firma'], ['Alta Dirección y gobierno', 'La dirección de mi empresa'], ['Desarrollo corporativo', 'La organización de mi empresa'],
+        ['Expansión y crecimiento', 'El crecimiento de mi empresa'], ['Vinculación empresarial e institucional', 'Un proyecto con otra empresa o institución'], ['Proyecto conjunto / Por definir', 'Otro proyecto o no lo sé']],
     },
   };
   // Desde la página de un área se llega con el tema ya elegido: /?tema=fiscal#agenda. Son listas cerradas.
@@ -643,6 +643,8 @@
     const pedido = url.searchParams.get('tema') || '';
     if (url.searchParams.get('con') === 'socios') pedir('socios', '');
     else if (tiene(TEMA_DE_PAGINA, pedido)) pedir('erika', TEMA_DE_PAGINA[pedido]);
+    // «Agendar asesoría» desde otra página abre el asunto legal, aunque antes se haya visto la cita con el Socio Director.
+    else if (url.hash === '#agenda' && !history.state?.agenda) pedir('erika', '');
     if (url.searchParams.has('con') || url.searchParams.has('tema')) {
       url.searchParams.delete('con'); url.searchParams.delete('tema');
       history.replaceState(history.state, '', url);
@@ -658,8 +660,11 @@
 
     const pregunta = titulo('');
     const temas = el('div', { class: 'opciones temas', role: 'group', 'aria-label': 'Tema' });
-    const conQuien = el('p', { class: 'ayuda' }, ['Esta cita es con el Socio Director, Yohualli Emiliano García Milla. ',
-      el('button', { type: 'button', class: 'enlace', text: 'Mi asunto es legal', onclick: () => { cambiarCon('erika'); pregunta.focus({ preventScroll: true }); } })]);
+    const conQuien = el('p', { class: 'ayuda' }, ['¿Tu asunto es legal? ',
+      el('button', { type: 'button', class: 'enlace', text: 'Agenda con la Abogada Titular', onclick: () => { cambiarCon('erika'); pregunta.focus({ preventScroll: true }); } })]);
+
+    // En el teléfono, el botón «Agendar asesoría» deja la vista en el panel: aquí se dice el medio y quién atiende.
+    const quienAtiende = el('p', { class: 'ayuda solo-telefono', text: 'Te atiende por videollamada Erika Berenice Milla Sánchez, Abogada Titular.' });
 
     const avisoFecha = el('p', { class: 'agenda-aviso', role: 'alert' });
     const estadoDias = el('div', { class: 'agenda-estado', 'aria-live': 'polite' });
@@ -675,10 +680,10 @@
     const enviar = el('button', { class: 'boton boton-enviar', type: 'submit', text: ENVIAR });
 
     const pasos = [
-      el('section', { class: 'agenda-paso', 'aria-label': 'Paso 1 de 3, de qué trata' }, [pregunta, temas, conQuien]),
+      el('section', { class: 'agenda-paso', 'aria-label': 'Paso 1 de 3, de qué trata' }, [pregunta, temas, quienAtiende, conQuien]),
       el('section', { class: 'agenda-paso', 'aria-label': 'Paso 2 de 3, cuándo te queda bien' }, [titulo('¿Cuándo te queda bien?'), elegidoDos, avisoFecha, estadoDias, dias, masFechas, diaElegido, horas]),
-      el('section', { class: 'agenda-paso', 'aria-label': 'Paso 3 de 3, a dónde te confirmamos' }, [
-        titulo('¿A dónde te confirmamos?'), elegidoTres,
+      el('section', { class: 'agenda-paso', 'aria-label': 'Paso 3 de 3, cómo te confirmamos la cita' }, [
+        titulo('¿Cómo te confirmamos la cita?'), elegidoTres,
         el('div', { class: 'campos' }, [
           campo('agenda-nombre', 'Nombre completo', el('input', { id: 'agenda-nombre', name: 'name', type: 'text', autocomplete: 'name', minlength: 2, maxlength: 120, required: true }), { ancho: true }),
           campo('agenda-correo', 'Correo', el('input', { id: 'agenda-correo', name: 'email', type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 180, pattern: '[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}', required: true })),
@@ -697,12 +702,12 @@
             ' y autorizo el uso de estos datos, incluidos los patrimoniales o financieros que yo escriba, para coordinar y responder esta solicitud. Si menciono a otras personas, tengo derecho a compartir sus datos y sólo doy los necesarios.'])]),
         el('div', { class: 'verificacion' }, [el('div', { 'data-turnstile': true })]),
         el('p', { class: 'verificacion-estado', role: 'status' }),
+        el('p', { class: 'ayuda', text: 'Apartamos el horario y, si la asesoría tiene costo, te lo decimos por escrito antes de confirmarla.' }),
         enviar, estado,
-        el('p', { class: 'ayuda', text: 'Apartamos el horario mientras te confirmamos.' }),
       ]),
       el('section', { class: 'agenda-paso agenda-listo', 'aria-label': 'Cita pedida' }),
     ];
-    const urgente = el('p', { class: 'agenda-pie' }, ['¿Tienes una audiencia o se te vence un plazo en estos días? No esperes la cita, ', el('a', { href: 'tel:+525561490498', text: 'llámanos' }), ' o escríbenos por ', aWhatsApp(), '.']);
+    const urgente = el('p', { class: 'agenda-pie' }, ['¿Tienes una audiencia o se te vence un plazo en estos días? ', el('a', { href: 'tel:+525561490498', text: 'Llámanos' }), ' o escríbenos por ', aWhatsApp(), ' sin esperar la cita.']);
     // id="agenda": destino de «Agendar asesoría» (lo hereda del lugar que reemplaza).
     const form = el('form', { class: 'agenda vidrio', id: 'agenda', method: 'post', novalidate: true, 'aria-label': 'Agenda de asesoría virtual' }, [
       el('div', { class: 'agenda-arriba' }, [cuenta, volver]), ...pasos, urgente]);
@@ -727,6 +732,7 @@
     const pintarTemas = () => {
       pregunta.textContent = CON[state.con].pregunta;
       conQuien.hidden = state.con !== 'socios';
+      quienAtiende.hidden = state.con === 'socios';
       temas.replaceChildren(...CON[state.con].temas.map(([valor, dicho]) => el('button', {
         type: 'button', class: 'opcion', 'aria-pressed': String(state.tema === valor), onclick: () => { state.tema = valor; guardar(); pintarTemas(); avanzar(state.fecha && state.hora ? 3 : 2); },
       }, [dicho])));
@@ -772,7 +778,7 @@
       pasos.forEach((s, i) => { s.hidden = i !== paso - 1; s.classList.toggle('entra', i === paso - 1 && state.movido); });
       volver.hidden = paso === 1 || paso === 4;
       cuenta.textContent = paso < 4 ? `${paso} de 3` : 'Cita pedida';
-      urgente.hidden = paso === 4;
+      urgente.hidden = paso === 4 || state.con === 'socios';
       if (paso < 4) decirQuien(state.con);
       pintarElegido();
       if (paso === 2) pintarFechas();
@@ -903,6 +909,7 @@
       if (f && f.type !== 'checkbox') f.value = String(value);
     }
     pintarTemas();
+    guardar();
     const confirmada = history.state?.agenda === 4;
     // Con un tema elegido (borrador o página de un área) se retoma donde se quedó.
     state.paso = posible(state.tema ? (state.fecha && state.hora ? 3 : 2) : 1);
@@ -921,9 +928,10 @@
         if (state.enviando) return;
         if (state.con !== 'socios' || state.paso === 4) { cambiarCon('socios'); ir(1); anotar('replaceState', nivel()); }
         form.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
-      }
+      } else if (state.con === 'socios' && !state.enviando) { cambiarCon('erika'); ir(1); }
       // Firefox quita el foco al saltar al ancla después del clic: se espera a que termine.
-      requestAnimationFrame(() => setTimeout(enfocarPaso, 0));
+      // El salto crea una entrada nueva en el historial: se anota, para que «Atrás» siga regresando un paso.
+      requestAnimationFrame(() => setTimeout(() => { if (!history.state?.agenda) anotar('replaceState', nivelActual); enfocarPaso(); }, 0));
     });
     // Al llegar desde otra página, las imágenes y las fuentes todavía cambian la altura: se coloca al inicio, al terminar
     // la carga y con las fuentes listas, sin desplazamiento suave, y se deja en paz en cuanto la persona actúa.
@@ -961,7 +969,6 @@
         el('p', { text: `Te atiende ${QUIEN[cita.con]}.` }),
         el('div', { class: 'folio' }, [el('span', {}, ['Tu folio es ', folio]), el('span', { 'aria-live': 'polite' }, [copiar])]),
         el('p', { text: `Te confirmamos la cita y te mandamos el enlace de la videollamada por correo${conTelefono ? ' o por WhatsApp' : ''}.${data.delivery?.email === 'sent' ? ' Ya te mandamos un correo con tu folio.' : ''} Mientras tanto, reúne los documentos que tengas del asunto.` }),
-        el('p', { text: 'Si la asesoría tiene costo, te lo decimos por escrito antes de confirmarla. Si después decidimos trabajar juntos, también lo acordamos por escrito.' }),
         el('a', { class: 'boton', href: `${WHATSAPP}?text=${encodeURIComponent(`Hola, pedí una ${cita.con === 'socios' ? 'cita con el Socio Director' : 'asesoría virtual'} para el ${cuando.replace(/\u00a0/g, ' ')}, hora de la Ciudad de México. Mi folio es ${data.reference}.`)}`, target: '_blank', rel: 'noreferrer', text: 'Enviar mi folio por WhatsApp' }),
         el('button', { type: 'button', class: 'enlace', text: 'Pedir otra cita', onclick: () => { state.paso = 1; state.movido = true; mostrar(); anotar('replaceState', nivel()); aLaVista('instant'); enfocarPaso(); } }));
     };

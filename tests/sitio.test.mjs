@@ -1,7 +1,7 @@
 // Lo que Emi pidió para el sitio público, comprobado en los archivos: textos, enlaces, encabezado y pie iguales en todas las páginas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 
 const PUBLICO = new URL('../public/', import.meta.url);
 const lee = (ruta) => readFileSync(new URL(ruta, PUBLICO), 'utf8');
@@ -113,4 +113,11 @@ test('sitio: con movimiento reducido no queda ninguna transición', () => {
   const regla = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'));
   assert.match(regla, /\*,:before,:after\{[^}]*transition:none!important/);
   assert.doesNotMatch(css, /transition-duration:[^;}]*!important/);
+});
+
+test('sitio: la escultura tiene su imagen fija en AVIF y en WebP, en los dos tamaños, y ninguna pesa de más', () => {
+  const inicio = HTML['index.html'];
+  const citadas = new Set(inicio.match(/\/media\/equilibrio-01-\d+\.(?:avif|webp)/g));
+  assert.deepEqual([...citadas].sort(), ['/media/equilibrio-01-1280.avif', '/media/equilibrio-01-1280.webp', '/media/equilibrio-01-640.avif', '/media/equilibrio-01-640.webp']);
+  for (const ruta of citadas) assert.ok(statSync(new URL(ruta.slice(1), PUBLICO)).size < 100_000, ruta);
 });

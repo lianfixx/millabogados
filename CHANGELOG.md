@@ -2,6 +2,25 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · la escultura original en 3D y las correcciones de tres revisores (sin publicar)
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «me gustaba la portada… Nada profesional se ve. Pierde demasiado la esencia de la página original, además veo mucho texto.»
+- Cambios:
+  - Escultura «Equilibrio 01»: rehecha en 3D con la silueta y los tonos del dibujo original. En reposo coincide con él punto por punto; al mover el puntero gira apenas y en el método se arma con los pasos. La imagen fija es una foto del mismo modelo, en AVIF y WebP, con los bordes limpios, y el 3D la releva sin parpadeo.
+  - Portada: título, rótulo y logotipo del tamaño de la original. En iPad vertical llena la pantalla, y en una Mac de pantalla baja cabe completa.
+  - Títulos: el oro queda en tres (la firma, la asesoría y el contacto). «Las personas que te atienden», «A qué nos comprometemos» y «Asesoría virtual para tu asunto legal» sustituyen a tres que sonaban a lema o a reclamo.
+  - Compromisos en el inicio: dos y dos, sobre los ejes de la página. `/diferenciadores` se recorta: se va «Lo que no hacemos», que cabe dentro de «Cuidamos tu información», y se quitan las frases repetidas.
+  - Agenda: Atrás regresa siempre un paso (antes una vez no hacía nada); «Agendar asesoría» abre el asunto legal aunque antes se haya visto la cita con el Socio Director; el calendario ya no brinca al elegir un día; al recargar se conserva el tema con el que se llegó; el teléfono dice quién atiende y que es por videollamada; se avisa antes de pedir la cita que, si hay costo, se dice por escrito.
+  - Teléfono acostado: el botón de agendar queda a la vista en el encabezado.
+  - Con la letra al 200 % los títulos ya no se salen de la pantalla del teléfono.
+- No se aplicó: recortar el aviso simplificado del paso 3. La ley pide ese contenido (arts. 15 y 16 de la LFPDPPP).
+- Se quita `public/media/equilibrio-01-noche.webp`, que ninguna página usaba.
+- Archivos: `public/` (`index.html`, `diferenciadores.html`, `assets/site.css`, `assets/app.js`, `media/`), `tools/escultura/escultura.js`, `tools/nube/empaquetar.mjs`, `server.mjs`, `server-root.mjs`, `tests/sitio.test.mjs`, `DESIGN.md`, `CLAUDE_GUIDE.md`, `README.md`, este registro.
+- Verificación en local (Node 24.22.3): `npm test` y `npm run check` aprobados; 774 enlaces y 66 botones sin fallas; axe en 29 estados con 0 faltas; 25 tamaños de pantalla en Chromium, 12 en WebKit y 5 en Firefox sin desborde; agenda completa en Chromium y WebKit, 36 comprobaciones cada una, y 15 más de las correcciones nuevas.
+- No comprobado: la escultura en 3D en una Mac y un iPhone reales. Aquí se vio con dibujo por programa.
+- Pendiente: publicar.
+
 ## 2026-12-29 · vuelve la portada original, con mucho menos texto (sin publicar)
 
 - Agente: Claude Code (sesión en la nube)
