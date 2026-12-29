@@ -111,7 +111,7 @@ function obra() {
   // El filo de luz del dibujo corre apenas adentro del borde.
   const luz = [{ X: 371, Y: 178 }, { X: 209, Y: 637 }, 0.52, 1.6];
   piezas.push({
-    id: 'oro-izquierdo', material: 'oro', v: o, orilla: 'rjdapqbcs', grueso: (p) => fondo(p.X, p.Y, prof(p) - 0.36), veta: [165, -466],
+    id: 'oro-izquierdo', material: 'oro', v: o, orilla: 'rjdapqbcs', pie: 'rj', grueso: (p) => fondo(p.X, p.Y, prof(p) - 0.36), veta: [165, -466],
     caras: [
       { v: 'mnsripq', tono: hoja, filos: [luz, ['p', 'q', 0.2], ['m', 'n', 0.4]], sombra: true },
       { v: 'aip', tono: hoja, filos: [luz, ['a', 'p', 0.2]] },
@@ -122,7 +122,8 @@ function obra() {
     ],
   });
 
-  // Hoja derecha: cruza por delante, con un pliegue muy leve en su diagonal y el canto a la derecha.
+  // Hoja derecha: cruza por delante, con un pliegue muy leve en su diagonal y el canto a la derecha. Sin sombra de la aguja,
+  // como en el dibujo: tan pegada, sólo dejaba rayitas en el metal.
   const d = {};
   d.d = altura(554, 626, 0.08);
   d.c = altura(611, 652, -0.14);
@@ -136,9 +137,9 @@ function obra() {
   piezas.push({
     id: 'oro-derecho', material: 'oro', v: d, orilla: 'abefcd', grueso: (p) => fondo(p.X, p.Y, prof(p) - 0.36), veta: [135, 504],
     caras: [
-      { v: 'abc', tono: ancha, filos: [['b', 'c', 0.72], ['a', 'b', 0.3]], sombra: true },
-      { v: 'acd', tono: brillo, filos: [['a', 'd', 0.22]], sombra: true },
-      { v: 'befc', tono: caja(ORO_CANTO, 'y', 476, 148, 626, 652), filos: [['b', 'c', 0.6]], sombra: true },
+      { v: 'abc', tono: ancha, filos: [['b', 'c', 0.72], ['a', 'b', 0.3]] },
+      { v: 'acd', tono: brillo, filos: [['a', 'd', 0.22]] },
+      { v: 'befc', tono: caja(ORO_CANTO, 'y', 476, 148, 626, 652), filos: [['b', 'c', 0.6]] },
     ],
   });
 
@@ -224,12 +225,13 @@ function malla(pieza, oscurece) {
   let orilla = lista(pieza.orilla);
   if (areaDe(orilla) > 0) orilla = [orilla[0], ...orilla.slice(1).reverse()];
   const cx = orilla.reduce((s, p) => s + p.X, 0) / orilla.length; const cy = orilla.reduce((s, p) => s + p.Y, 0) / orilla.length;
-  const vuelo = [...(pieza.vuelo || '')].map((k) => pieza.v[k]);
+  const vuelo = lista(pieza.vuelo || ''); const pie = lista(pieza.pie || '');
   const atras = orilla.map((p) => {
-    // La parte que vuela se mete hacia arriba, bajo su propia cara; lo demás, hacia el centro de la pieza.
-    const [x, y] = vuelo.includes(p) ? [p.X - 4, p.Y - 10] : [cx, cy];
-    const n = Math.hypot(x - p.X, y - p.Y);
-    return pieza.grueso(punto(p.X + ((x - p.X) / n) * 1.6, p.Y + ((y - p.Y) / n) * 1.6, p.w)); });
+    // La parte que vuela se mete hacia arriba, bajo su propia cara; el doblez del pie, hacia abajo a la izquierda; lo demás,
+    // hacia el centro de la pieza.
+    const [x, y] = vuelo.includes(p) ? [p.X - 4, p.Y - 10] : pie.includes(p) ? [p.X - 10, p.Y + 4] : [cx, cy];
+    const k = (pie.includes(p) ? 3.4 : 1.6) / Math.hypot(x - p.X, y - p.Y);
+    return pieza.grueso(punto(p.X + (x - p.X) * k, p.Y + (y - p.Y) * k, p.w)); });
   const oro = pieza.material === 'oro';
   const y0 = Math.min(...orilla.map((p) => p.Y)); const y1 = Math.max(...orilla.map((p) => p.Y));
   const lado = { tono: oro ? caja([[0, 0x7a4d11], [0.5, 0xb98130], [1, 0x7f5113]], 'y', 0, y0, 1, y1) : caja([[0, 0xc6b9a7], [1, 0xa99b88]], 'y', 0, y0, 1, y1) };
@@ -279,7 +281,7 @@ function sombreador(piezas) {
     s.subVectors(o, a); const u = s.dot(h) / det; if (u < 0 || u > 1) continue;
     q.crossVectors(s, e1); const v = dir.dot(q) / det; if (v < 0 || u + v > 1) continue;
     const t = e2.dot(q) / det; if (t > 0.004 && t < cerca) cerca = t; } return cerca; };
-  const quien = { base: ['oro-izquierdo', 'oro-derecho', 'laja'], laja: ['base', 'oro-izquierdo'], 'oro-izquierdo': ['oro-derecho', 'base'], 'oro-derecho': ['aguja'], aguja: [] };
+  const quien = { base: ['oro-izquierdo', 'oro-derecho', 'laja'], laja: ['base', 'oro-izquierdo'], 'oro-izquierdo': ['oro-derecho', 'base'] };
   const en = (w, n, id) => {
     const o = w.clone().addScaledVector(n, 0.05);
     const ts = quien[id].flatMap((k) => tri[k]);
@@ -359,10 +361,12 @@ const FRAGMENTO = /* glsl */`
       // Oro satinado: cepillado muy tenue a lo largo de la hoja.
       float ancho = texture2D(grano, vUv * vec2(0.21, 0.5) + 0.37).r - 0.5;
       vec3 r = reflect(-v, normalize(n + vec3(0.03, 0.012, 0.0) * g)); vec3 r0 = reflect(-v0, n0);
-      razon = clamp(estudio(r) / estudio(r0), 0.7, 1.6);
+      razon = max(estudio(r) / estudio(r0), 0.7);
+      // Lo que gana de brillo se frena poco a poco: sigue siendo oro satinado, nunca amarillo limón.
+      if (razon > 1.0) razon = 1.0 + 0.3 * (1.0 - exp((1.0 - razon) / 0.3));
       c *= 1.0 + 0.05 * g + 0.04 * ancho;
       // Al perder luz va hacia el bronce y al ganarla, hacia el marfil; nunca hacia el verde.
-      c *= pow(vec3(razon), vec3(0.9, 1.12, 1.35));
+      c *= pow(vec3(razon), vec3(0.9, razon > 1.0 ? 1.06 : 1.12, 1.35));
       luz = vec3(1.0, 0.94, 0.70);
     } else {
       razon = clamp(dia(n) / dia(n0), 0.7, 1.3); razon = pow(razon, 1.5); c *= razon;
@@ -379,6 +383,8 @@ const FRAGMENTO = /* glsl */`
     vec4 f = (1.0 - smoothstep(vec4(w) - aa, vec4(w) + aa, abs(vFilo))) * vFuerza;
     float filo = max(max(f.x, f.y), max(f.z, f.w)) * (1.0 - 0.6 * s);
     c = mix(c, luz, clamp(filo * mix(1.0, razon, 0.8), 0.0, 0.95));
+    // Tope suave del metal: los tres canales bajan juntos, así que el tono no cambia y nada llega a quemarse.
+    if (metal > 0.5 && c.r > 0.965) c *= (0.965 + 0.02 * (1.0 - exp((0.965 - c.r) / 0.02))) / c.r;
     // Una pizca de ruido evita escalones en los degradados.
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0 * ruido;
     gl_FragColor = vec4(c, 1.0);

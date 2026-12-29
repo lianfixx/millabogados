@@ -2,6 +2,16 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · últimos retoques de la escultura y de la imagen para compartir (sin publicar)
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «me gustaba la portada… Nada profesional se ve.»
+- Cambios: en la escultura se quitan una astilla oscura en el pie de la hoja izquierda y unas rayitas de sombra sobre la derecha, y el oro ya no se quema al girar. Imagen fija tomada otra vez del modelo final. `og-image.jpg` (la que se ve al mandar el enlace por WhatsApp) con la escultura nueva.
+- Archivos: `tools/escultura/escultura.js`, `public/media/equilibrio-01-*`, `public/og-image.jpg`, este registro.
+- Verificación en local: `npm test` 146/146 y `npm run check` aprobados; el 3D se ve en la portada y en el método, en Mac y en iPhone simulados, con dibujo por programa; en un teléfono lento simulado la imagen principal aparece en 1.2 s y nada se mueve al cargar.
+- No comprobado: el 3D en una Mac y un iPhone reales.
+- Pendiente: publicar.
+
 ## 2026-12-29 · la escultura original en 3D y las correcciones de tres revisores (sin publicar)
 
 - Agente: Claude Code (sesión en la nube)
