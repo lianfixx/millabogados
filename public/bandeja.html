@@ -7,10 +7,10 @@
 <meta name="robots" content="noindex, nofollow"/>
 <meta name="theme-color" content="#1f2a37"/>
 <link rel="preload" href="/fonts/manrope-400.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>
-<link rel="stylesheet" href="/assets/bandeja.css?v=20261225d"/>
+<link rel="stylesheet" href="/assets/bandeja.css?v=20261229a"/>
 <link rel="icon" href="/favicon.ico" sizes="any"/>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"/>
-<script src="/assets/bandeja.js?v=20261225d" defer></script>
+<script src="/assets/bandeja.js?v=20261229a" defer></script>
 </head>
 <body>
 <a class="skip" href="#principal">Saltar al contenido</a>
@@ -22,7 +22,7 @@
 <main id="principal" tabindex="-1">
   <section class="login" data-login hidden aria-labelledby="login-title">
     <h1 id="login-title">Entrar a la bandeja</h1>
-    <p>Consultas del Buzón Jurídico y solicitudes de asesoría virtual. Acceso sólo para el equipo de la firma.</p>
+    <p>Solicitudes de asesoría virtual y mensajes anteriores. Acceso sólo para el equipo de la firma.</p>
     <form data-login-form novalidate>
       <label for="login-email">Correo</label>
       <input id="login-email" name="email" type="email" autocomplete="username" required/>
@@ -36,15 +36,15 @@
   </section>
 
   <section class="app" data-app hidden aria-labelledby="app-title">
-    <h1 class="sr" id="app-title">Mensajes y citas</h1>
+    <h1 class="sr" id="app-title">Solicitudes recibidas</h1>
     <p class="sr" role="status" aria-live="polite" data-announce></p>
     <p class="msg" role="alert" data-app-msg hidden></p>
     <p class="panel-note" data-panel-note hidden></p>
     <p class="panel-note" data-manual-note hidden></p>
     <p class="panel-note" data-revision-note hidden></p>
     <div class="tabs" role="tablist" aria-label="Bandejas">
-      <button type="button" role="tab" id="tab-contact" aria-controls="panel-list" aria-selected="true" data-tab="contact">Mensajes <b data-count="contact"></b></button>
-      <button type="button" role="tab" id="tab-advisory" aria-controls="panel-list" aria-selected="false" data-tab="advisory">Citas <b data-count="advisory"></b></button>
+      <button type="button" role="tab" id="tab-advisory" aria-controls="panel-list" aria-selected="true" data-tab="advisory">Citas <b data-count="advisory"></b></button>
+      <button type="button" role="tab" id="tab-contact" aria-controls="panel-list" aria-selected="false" data-tab="contact" hidden>Mensajes <b data-count="contact"></b></button>
     </div>
     <div class="toolbar">
       <label class="sr" for="filter-status">Estado</label>
@@ -54,8 +54,8 @@
       <a class="secondary" data-export href="#">Descargar Excel (CSV)</a>
     </div>
     <div class="split">
-      <div id="panel-list" class="list" role="tabpanel" aria-labelledby="tab-contact" data-list></div>
-      <article class="detail" data-detail tabindex="-1"><p class="empty">Elige un mensaje o una cita para ver el detalle.</p></article>
+      <div id="panel-list" class="list" role="tabpanel" aria-labelledby="tab-advisory" data-list></div>
+      <article class="detail" data-detail tabindex="-1"><p class="empty">Elige una cita para ver el detalle.</p></article>
     </div>
   </section>
 

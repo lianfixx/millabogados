@@ -244,12 +244,12 @@ export function crearEscultura({ alPerder } = {}) {
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     camara.aspect = w / h;
-    // La escultura mide unas 8.4 × 6.9 unidades con las piezas dispersas: la cámara se aleja lo justo para que quepa.
-    const alto = 7.3; const ancho = 8.3;
+    // La escultura mide unas 8.4 × 6.9 unidades con las piezas dispersas: la cámara deja aire para que quepan también su punta y su sombra.
+    const alto = 7.9; const ancho = 8.9;
     const t = Math.tan((camara.fov * G) / 2);
     const d = Math.max(alto / 2 / t, ancho / 2 / t / camara.aspect);
     lejos.set(0.15, 2.45 + d * 0.17, d);
-    cerca.set(0.15, 2.45 + d * 0.155, d * 0.9);
+    cerca.set(0.15, 2.45 + d * 0.16, d * 0.94);
     camara.updateProjectionMatrix();
   };
 

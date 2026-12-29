@@ -25,17 +25,18 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Conexión con el Panel de MILLA (Worker «panel-milla», misma cuenta): cada folio del buzón y de la agenda se entrega
-  // por este binding a /api/intake, firmado con el secreto MILLA_INTAKE_SECRET (el mismo en los dos Workers).
+  // Conexión con el Panel de MILLA (Worker «panel-milla», misma cuenta): cada folio de la agenda, y cada mensaje que quedó
+  // guardado del buzón retirado, se entrega por este binding a /api/intake, firmado con el secreto MILLA_INTAKE_SECRET
+  // (el mismo en los dos Workers).
   // Sin ese secreto no se envía nada y los folios quedan pendientes en D1. No usar la instancia de Castorena.
   "services": [{ "binding": "PANEL", "service": "panel-milla" }],
   "vars": {
     // Dominio final: el sitio solo se indexa ahí; www redirige a este dominio.
     "SITE_HOST": "millabogados.mx",
-    // A quién llegan los avisos del buzón y la agenda (separar con comas).
+    // A quién llegan los avisos de la agenda (separar con comas).
     "MAIL_TO": "socios@millabogados.com",
     // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1). Se llena sólo
-    // cuando Resend marque verificado el dominio de envío y exista el secreto RESEND_API_KEY (docs/CLOUDFLARE.md, «Correo»).
+    // cuando Resend marque verificado el dominio de envío y exista el secreto RESEND_API_KEY (docs/CLOUDFLARE.md, «Correo automático»).
     "MAIL_FROM": "",
     // A dónde llegan las respuestas a los acuses (Reply-To): el remitente sólo envía y no tiene buzón. El aviso a la
     // firma lleva como Reply-To el correo de la persona.

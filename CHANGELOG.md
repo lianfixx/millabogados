@@ -2,6 +2,30 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · la asesoría virtual pasa a ser el tema principal, sin Buzón y con una sola rejilla (Aviso 4.6, Términos 1.5)
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 28/12/2026, doce puntos: «“Asesoría virtual” debe ser el tema principal… “Buzón jurídico” te quedó horrible, además elimina esa sección… Los títulos de las secciones lo hacen ver muy plantilla de IA… podrías redondear los bordes de los botones… realmente responsive… simétrico, versión limpia, con alineaciones regulares… QUITA ESE TEXTO… cambia las sugerencias».
+- Cambios:
+  - Portada: la asesoría virtual con la agenda ya abierta. Se pide la cita en tres preguntas (de qué trata, cuándo y a dónde te confirmamos). Las seis opciones caben en la primera pantalla desde 320 × 568. Al final, el folio y un botón para mandarlo por WhatsApp.
+  - Buzón Jurídico: eliminado en la página y en el servidor (`/api/contact` responde 410). El contacto es el pie de todas las páginas, con WhatsApp, llamada y correo.
+  - Áreas de atención: sin la imagen de fondo. Lo demás se conserva.
+  - Títulos y textos: reescritos en las once páginas, sin rótulos encima, sin punto final y sin dos puntos. Fuera los lemas.
+  - Quitado el texto del pie sobre el contenido informativo. Lo que la ley pide sigue en los Términos.
+  - Sugerencias: «Revisión de cumplimiento legal» y «Control entre varias empresas y sucesión» en lugar de los nombres en inglés.
+  - Diseño: una rejilla de dos mitades iguales en todas las secciones, botones y campos con esquinas de 12 px, paneles de 20 px, vidrio sólo en el encabezado, la agenda y la barra del teléfono.
+  - Se quitaron el resplandor del cursor, las órbitas, la refracción y las entradas de cada sección. Se conservan la onda al tocar un botón, la escultura en 3D (que ahora se ordena con cada respuesta de la agenda), las transiciones y la numeración que ubica.
+  - Citas: la primera fecha es el siguiente día hábil si se pide antes de las 16:00 de la Ciudad de México, y el segundo si es más tarde. Un mismo correo puede tener dos citas vigentes.
+  - Aviso 4.6 y Términos 1.5: describen sólo la agenda y el contacto directo, y distinguen cómo se da el consentimiento en cada medio.
+- Cambia decisiones previas: el 30 de noviembre Emi pidió dejar los adornos y el Buzón; el 28 de diciembre pidió quitar el Buzón y una versión limpia y minimalista. Vale lo último.
+  - Agenda, tras la revisión independiente: un doble clic ya no contesta la pregunta siguiente; «Volver» y Atrás regresan siempre una pregunta y dejan el título a la vista; el folio sigue ahí si se recarga la página; quien perdió la respuesta por un corte de red y reenvía lo mismo recibe su folio y no aparta otro horario; una pestaña abierta varios días consulta otra vez los horarios; funciona también en Safari anterior a 15.4.
+  - Agenda con el Socio Director: la portada, el panel y la confirmación dicen quién atiende.
+  - Servidor: una fecha que no existe o un dato que no es texto responde 400 (antes 500); el acuse no repite nombres que parecen direcciones web; el 304 conserva la caché del 200.
+- Archivos: `public/` (las once páginas, `bandeja.html`, `assets/`, `og-image.jpg`, `sitemap.xml`), `src/worker.js`, `src/constantes.js`, `tests/worker.test.mjs`, `tests/sitio.test.mjs` (nuevo), `tools/escultura/escultura.js`, `tools/nube/estaticos.js`, `package.json`, `wrangler.jsonc` (sólo un comentario), `DESIGN.md`, `BACKEND_SPEC.md`, `CLAUDE_GUIDE.md`, `README.md`, `docs/`, este registro.
+- Verificación (Node 24.22.3): `npm test` → aprobado (142/142). `npm run check` → aprobado, también el arranque en workerd. En local: 766 enlaces y 66 botones de las 11 páginas sin fallas; 25 tamaños de pantalla de 320 a 2560 px sin desborde ni texto cortado; la agenda completa con envío real a la base local en Chromium (Mac y iPhone), Firefox y WebKit (36 comprobaciones en cada uno); axe en 29 estados con 0 faltas; teclado, letra al 200 %, movimiento reducido y sin JavaScript. Cuatro revisores independientes y un segundo revisor por cada uno: 59 hallazgos, 58 reales, más 17 que agregó la segunda revisión; se corrigieron todos los reales.
+- No comprobado: iPhone y Safari reales, ni la verificación de Cloudflare hecha por una persona.
+- Pendiente: publicar a continuación. (Emi) Lo de `docs/PENDIENTES.md`; en especial el domicilio, que la ley pide en el Aviso.
+
 ## 2026-12-25 · rediseño publicado
 
 - Agente: Claude Code (sesión en la nube)

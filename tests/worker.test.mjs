@@ -8,7 +8,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import * as moduloPrincipal from '../src/worker.js';
 import { crearEstaticos } from '../tools/nube/estaticos.js';
 import { AVISO_VERSION } from '../src/constantes.js';
-import worker, { bookingWindow, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel, reintentarEstadoPanel } from '../src/worker.js';
+import worker, { bookingWindow, makeReference, SLOTS, diasInhabiles, isClosedDay, entregarAlPanel, reintentarPanel, reintentarSupresionPanel, sendEmail, suprimirEnPanel, reintentarEstadoPanel } from '../src/worker.js';
 import { hashPassword, cleanup, limiteConservacion, limpiarMotivo, finBloqueo, BLOQUEO_MESES } from '../src/admin.js';
 
 const MIGRATION_FILES = ['0001_inicial.sql', '0002_bandeja.sql', '0003_supresion_y_estados.sql', '0004_panel.sql', '0005_cambio_obligatorio_y_supresion_panel.sql', '0006_version_aviso.sql', '0007_estado_en_panel.sql', '0008_bloqueo.sql'];
@@ -83,15 +83,42 @@ const req = (path, { method = 'GET', body, headers = {} } = {}) => new Request(O
 });
 const call = async (path, opts) => { const res = await worker.fetch(req(path, opts), env); return { res, data: res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text() }; };
 
-const contact = (over = {}) => ({
+// El Buzón Jurídico ya no recibe mensajes: /api/contact responde 410. Lo que el sitio hace con los que ya están guardados
+// (bandeja, plazos, supresión, bloqueo y Panel) se prueba con filas sembradas en D1. guardarMensaje deja una como la dejaba
+// el formulario, recién llegada y «Nuevo», y con `ctx` la entrega al Panel en segundo plano. Devuelve el folio en la misma
+// forma que call(), para leerlo igual que el de una cita.
+const MENSAJE = {
   category: 'Consulta inicial', matter: 'Fiscal', name: 'Persona Ficticia', email: 'persona@example.com', phone: '+52 55 0000 0000',
   message: 'El 12 de junio de 2026 recibí una notificación ficticia de prueba. Necesito saber qué opciones tengo y qué plazos aplican.',
-  relatedParties: 'Empresa Ficticia SA', thirdPartyDataDeclared: true, privacyAccepted: true, company: '', turnstileToken: '', source: 'Directo', ...over,
-});
+  related_parties: 'Empresa Ficticia SA', source: 'Directo', ip_hash: 'huella-ficticia', email_status: null, privacy_version: AVISO_VERSION,
+};
+const insertarBuzon = (ref, { status = 'respondido', panelStatus = null, updatedAt = '2025-11-02T00:00:00.000Z', createdAt = '2025-11-01T00:00:00.000Z', ...datos } = {}) => {
+  const m = { ...MENSAJE, phone: '', message: 'Mensaje ficticio de prueba.', related_parties: '', ip_hash: '', ...datos };
+  env.DB._db.prepare(
+    `INSERT INTO contact_messages (reference, created_at, updated_at, category, matter, name, email, phone, message,
+      related_parties, third_party_declared, privacy_accepted, privacy_version, source, ip_hash, email_status, status, panel_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+  ).run(ref, createdAt, updatedAt, m.category, m.matter, m.name, m.email, m.phone, m.message, m.related_parties, m.privacy_version, m.source, m.ip_hash, m.email_status, status, panelStatus);
+};
+const guardarMensaje = (datos = {}, ctx = null) => {
+  const reference = makeReference('FOLIO');
+  insertarBuzon(reference, { status: 'nuevo', updatedAt: null, createdAt: new Date().toISOString(), ...MENSAJE, ...datos });
+  if (ctx) ctx.waitUntil(entregarAlPanel(env, reference, 'buzon'));
+  return { data: { reference } };
+};
 const firstOpenSlot = () => {
   let d = bookingWindow().min;
   while ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) || isClosedDay(d)) { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10); }
   return d;
+};
+const siguienteDia = (d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+const horariosLibres = (n) => {
+  const out = [];
+  for (let d = bookingWindow().min; out.length < n; d = siguienteDia(d)) {
+    if ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) || isClosedDay(d)) continue;
+    for (const t of SLOTS) out.push({ requestedDate: d, requestedTime: t });
+  }
+  return out.slice(0, n);
 };
 const advisory = (over = {}) => ({
   name: 'Persona Ficticia', email: 'persona@example.com', phone: '', recipient: 'erika', topic: 'Fiscal',
@@ -99,81 +126,169 @@ const advisory = (over = {}) => ({
   company: '', privacyAccepted: true, turnstileToken: '', source: 'Directo', relatedParties: '', thirdPartyDataDeclared: true, ...over,
 });
 
-test('buzón: registra el mensaje con folio y lo guarda en D1', async () => {
-  const { res, data } = await call('/api/contact', { method: 'POST', body: contact() });
+test('buzón retirado: /api/contact responde 410 a cualquier método, sin leer el cuerpo, sin guardar nada ni llamar a la verificación', async () => {
+  env.TURNSTILE_SECRET = 'prueba';
+  const { DB } = env;
+  env.DB = { prepare: (sql) => assert.fail(`no debe consultar D1: ${sql}`), batch: () => assert.fail('no debe escribir en D1') };
+  const esperado = { ok: false, message: 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a socios@millabogados.com.' };
+  // Lo que mandaría una página vieja que se quedó abierta.
+  const viejo = { category: 'Consulta inicial', matter: 'Fiscal', name: 'Persona Ficticia', email: 'persona@example.com', message: 'x'.repeat(100), thirdPartyDataDeclared: true, privacyAccepted: true, turnstileToken: 'tok' };
+  for (const [method, body] of [['POST', viejo], ['GET'], ['PUT', viejo], ['DELETE'], ['OPTIONS']]) {
+    const { res, data } = await call('/api/contact', { method, body });
+    assert.equal(res.status, 410, method);
+    assert.deepEqual(data, esperado, method);
+    assert.equal(res.headers.get('cache-control'), 'no-store', method);
+  }
+  const head = await worker.fetch(new Request(ORIGIN + '/api/contact', { method: 'HEAD' }), env);
+  assert.deepEqual([head.status, await head.text()], [410, '']);
+  // Tampoco si llega de otro sitio o sin formato: la respuesta es la misma y el cuerpo se queda sin leer.
+  let leidos = 0;
+  const cuerpo = new ReadableStream({ pull(c) { leidos++; c.enqueue(new Uint8Array(1024)); if (leidos > 3) c.close(); } }, { highWaterMark: 0 });
+  const otro = await worker.fetch(new Request(ORIGIN + '/api/contact', { method: 'POST', body: cuerpo, duplex: 'half', headers: { origin: 'https://otro.example' } }), env);
+  assert.deepEqual([otro.status, leidos], [410, 0]);
+  assert.equal(calls.length, 0, 'ni Turnstile, ni correo, ni Panel');
+  assert.equal(DB._db.prepare('SELECT COUNT(*) n FROM contact_messages').get().n, 0);
+});
+
+test('agenda: registra la solicitud con folio y la guarda en D1 sin la dirección de conexión', async () => {
+  const { res, data } = await call('/api/advisory', { method: 'POST', body: advisory({ phone: '+52 55 0000 0000', relatedParties: 'Empresa Ficticia SA' }) });
   assert.equal(res.status, 201);
-  assert.match(data.reference, /^FOLIO-\d{8}-[A-Z2-9]{4}$/);
+  assert.match(data.reference, /^CITA-\d{8}-[A-Z2-9]{4}$/);
   assert.equal(data.delivery.email, 'not_configured');
-  const row = env.DB._db.prepare('SELECT * FROM contact_messages').get();
+  const row = env.DB._db.prepare('SELECT * FROM advisory_requests').get();
   assert.equal(row.reference, data.reference);
-  assert.equal(row.matter, 'Fiscal');
+  assert.deepEqual([row.topic, row.name, row.email, row.phone, row.related_parties, row.source, row.status],
+    ['Fiscal', 'Persona Ficticia', 'persona@example.com', '+52 55 0000 0000', 'Empresa Ficticia SA', 'Directo', 'pending']);
+  assert.deepEqual([row.privacy_accepted, row.third_party_declared], [1, 1]);
   assert.equal(row.ip_hash.length, 32);
   assert.notEqual(row.ip_hash, '203.0.113.7');
   assert.equal(row.privacy_version, AVISO_VERSION, 'guarda la versión del Aviso aceptada');
 });
 
-test('buzón: rechaza campo trampa, mensaje corto, sin aviso de privacidad y categoría inventada', async () => {
-  for (const body of [contact({ company: 'bot' }), contact({ message: 'corto' }), contact({ privacyAccepted: false }), contact({ category: 'Otra' }), contact({ email: 'no-es-correo' })]) {
-    const { res } = await call('/api/contact', { method: 'POST', body });
-    assert.equal(res.status, 400);
+test('agenda: rechaza lo que falta o no es válido y dice qué corregir, sin dos puntos ni punto y coma', async () => {
+  const casos = [
+    [{ company: 'bot' }, 'No pudimos registrar tu solicitud.'],
+    [{ sitio: 'https://bot.example' }, 'No pudimos registrar tu solicitud.'],
+    [{ name: 'X' }, 'Escribe tu nombre completo.'],
+    [{ name: 'X'.repeat(121) }, 'Uno de los campos es demasiado largo.'],
+    [{ email: 'no-es-correo' }, 'Escribe un correo válido para responderte.'],
+    [{ phone: 'llámame' }, 'En el teléfono usa sólo números, espacios y el signo +.'],
+    [{ privacyAccepted: false }, 'Marca la casilla del Aviso de Privacidad para continuar.'],
+    [{ recipient: 'otra' }, 'Elige el tema de tu asunto.'],
+    [{ topic: 'Tema inventado' }, 'Elige el tema de tu asunto.'],
+    [{ context: 'x'.repeat(19) }, 'Cuéntanos tu asunto en al menos 20 caracteres.'],
+    [{ context: 'x'.repeat(5001) }, 'Uno de los campos es demasiado largo.'],
+    [{ thirdPartyDataDeclared: false }, 'Confirma que puedes compartir los datos de las otras personas que mencionas.'],
+  ];
+  for (const [cambio, mensaje] of casos) {
+    const { res, data } = await call('/api/advisory', { method: 'POST', body: advisory(cambio) });
+    assert.equal(res.status, 400, mensaje);
+    assert.deepEqual(data, { ok: false, message: mensaje }, 'sin «code»: el problema no es la fecha');
+    assert.doesNotMatch(mensaje, /[:;]/);
   }
-  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM contact_messages').get().n, 0);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
+  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ context: 'x'.repeat(20) }) })).res.status, 201, '20 caracteres bastan');
 });
 
-test('buzón: exige Turnstile cuando hay secreto y respeta su veredicto', async () => {
+test('agenda: exige Turnstile cuando hay secreto y respeta su veredicto', async () => {
   env.TURNSTILE_SECRET = 'prueba';
   let verdict = false;
-  mockFetch([['https://challenges.cloudflare.com/', async () => Response.json({ success: verdict, hostname: 'millabogados.mx', action: 'contacto' })]]);
-  let r = await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) });
+  mockFetch([['https://challenges.cloudflare.com/', async () => Response.json({ success: verdict, hostname: 'millabogados.mx', action: 'cita' })]]);
+  let r = await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) });
   assert.equal(r.res.status, 403);
+  assert.deepEqual(r.data, { ok: false, message: 'No pudimos validar la verificación de seguridad. Complétala de nuevo. Lo que escribiste sigue aquí.' });
   verdict = true;
-  r = await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) });
+  r = await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) });
   assert.equal(r.res.status, 201);
-  r = await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: '' }) });
-  assert.equal(r.res.status, 403, 'sin token no debe consultar ni aceptar');
+  const antes = calls.length;
+  r = await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: '' }) });
+  assert.equal(r.res.status, 403, 'sin token no se acepta');
+  assert.equal(calls.length, antes, 'ni se consulta');
 });
 
 test('turnstile: rechaza token de otro dominio o de otro formulario y avisa si el servicio no responde', async () => {
   env.TURNSTILE_SECRET = 'prueba';
-  let reply = { success: true, hostname: 'otro.example', action: 'contacto' };
+  let reply = { success: true, hostname: 'otro.example', action: 'cita' };
   mockFetch([['https://challenges.cloudflare.com/', async () => (reply ? Response.json(reply) : Promise.reject(new Error('caído')))]]);
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 403, 'dominio distinto');
+  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) })).res.status, 403, 'dominio distinto');
+  reply = { success: true, hostname: 'millabogados.mx', action: 'bandeja' };
+  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) })).res.status, 403, 'token de la bandeja usado en la agenda');
   reply = { success: true, hostname: 'millabogados.mx', action: 'cita' };
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 403, 'token de la agenda usado en el buzón');
-  reply = { success: true, hostname: 'millabogados.mx', action: 'contacto' };
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 201);
+  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) })).res.status, 201);
   const sent = calls.find((c) => c.url.includes('siteverify'));
   assert.ok(sent.init.body.get('idempotency_key'), 'envía clave de idempotencia');
   reply = null;
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 503);
+  const caido = await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) });
+  assert.equal(caido.res.status, 503);
+  assert.equal(caido.data.message, 'La verificación de seguridad no respondió. Intenta de nuevo en un momento. Lo que escribiste sigue aquí.');
 });
 
-test('buzón: rechaza otro origen y contenido que no es JSON', async () => {
-  let r = await call('/api/contact', { method: 'POST', body: contact(), headers: { origin: 'https://evil.example' } });
+test('agenda: rechaza otro origen, contenido que no es JSON y un JSON que no se puede leer', async () => {
+  const r = await call('/api/advisory', { method: 'POST', body: advisory(), headers: { origin: 'https://evil.example' } });
   assert.equal(r.res.status, 403);
-  const res = await worker.fetch(new Request(ORIGIN + '/api/contact', { method: 'POST', headers: { 'content-type': 'text/plain', origin: ORIGIN }, body: 'x' }), env);
-  assert.equal(res.status, 415);
+  const crudo = (tipo, body) => worker.fetch(new Request(ORIGIN + '/api/advisory', { method: 'POST', headers: { 'content-type': tipo, origin: ORIGIN }, body }), env);
+  assert.equal((await crudo('text/plain', 'x')).status, 415);
+  for (const body of ['{', '[]', 'null']) {
+    const res = await crudo('application/json', body);
+    assert.equal(res.status, 400, body);
+    assert.equal((await res.json()).message, 'No pudimos leer tu solicitud. Intenta de nuevo.');
+  }
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
 });
 
-test('buzón: limita a 5 envíos por hora desde la misma conexión', async () => {
-  for (let i = 0; i < 5; i++) assert.equal((await call('/api/contact', { method: 'POST', body: contact() })).res.status, 201);
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact() })).res.status, 429);
+test('agenda: limita a 5 envíos por hora desde la misma conexión', async () => {
+  // Un correo y un horario distintos cada vez: lo único que se repite es la conexión.
+  const pedir = (h, i) => call('/api/advisory', { method: 'POST', body: advisory({ ...h, email: `persona${i}@example.com` }) });
+  const horarios = horariosLibres(6);
+  for (let i = 0; i < 5; i++) assert.equal((await pedir(horarios[i], i)).res.status, 201);
+  const sexta = await pedir(horarios[5], 5);
+  assert.equal(sexta.res.status, 429);
+  assert.deepEqual(sexta.data, { ok: false, message: 'Recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.' });
 });
 
-test('buzón: envía aviso a la firma y acuse al remitente con Resend cuando está configurado', async () => {
+test('agenda: envía aviso a la firma y acuse a la persona con Resend cuando está configurado', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-28T15:00:00Z') });
   env.RESEND_API_KEY = 're_prueba';
   env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
-  const { data } = await call('/api/contact', { method: 'POST', body: contact() });
+  const { data } = await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-29', requestedTime: '11:00' }) });
   assert.equal(data.delivery.email, 'sent');
-  const tos = calls.map((c) => JSON.parse(c.init.body).to[0]).sort();
-  assert.deepEqual(tos, ['persona@example.com', 'socios@millabogados.com']);
-  const firm = calls.map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === 'socios@millabogados.com');
+  const enviados = calls.map((c) => JSON.parse(c.init.body));
+  assert.deepEqual(enviados.map((b) => b.to[0]).sort(), ['persona@example.com', 'socios@millabogados.com']);
+  const firm = enviados.find((b) => b.to[0] === 'socios@millabogados.com');
   assert.equal(firm.reply_to, 'persona@example.com');
-  assert.match(firm.text, /Materia: Fiscal/);
+  assert.equal(firm.subject, `Asesoría por videollamada · Abogada Titular · 2026-12-29, 11 a. m. · ${data.reference}`);
+  assert.match(firm.text, /^Tema: Fiscal$/m);
+  assert.match(firm.text, /^Horario solicitado: martes 29 de diciembre de 2026, 11 a\. m\., hora de la Ciudad de México$/m);
   // El acuse invita a responder: la respuesta debe llegar a la firma, no al remitente (que no tiene buzón).
-  const acuse = calls.map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === 'persona@example.com');
+  const acuse = enviados.find((b) => b.to[0] === 'persona@example.com');
   assert.deepEqual(acuse.reply_to, ['socios@millabogados.com']);
+  assert.equal(acuse.subject, `Tu solicitud de asesoría · ${data.reference}`);
+  assert.equal(acuse.text, [
+    'Hola, Persona Ficticia:', '',
+    `Recibimos tu solicitud de asesoría por videollamada. Tu folio es ${data.reference}.`,
+    'Pediste el martes 29 de diciembre de 2026, 11 a. m., hora de la Ciudad de México. La cita es con Erika Berenice Milla Sánchez, Abogada Titular.',
+    'Apartamos ese horario mientras te confirmamos. La confirmación y el enlace te llegan a este correo, o por WhatsApp si nos diste tu número.', '',
+    'Si necesitas cambiar la cita, responde a este correo con tu folio.',
+    'Pedir la cita no significa que ya aceptamos el asunto ni crea por sí solo una relación abogado-cliente.', '',
+    'MILLA ABOGADOS',
+  ].join('\n'));
+  assert.doesNotMatch(`${acuse.subject}\n${acuse.text.split('\n').slice(1).join('\n')}`, /[:;]|consulta/i, 'sólo el saludo lleva dos puntos');
+});
+
+test('agenda: el correo escribe la hora como se dice y la base guarda HH:MM', async () => {
+  env.RESEND_API_KEY = 're_prueba';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
+  const textos = { '09:00': '9 a. m.', '11:00': '11 a. m.', '13:00': '1 p. m.', '16:00': '4 p. m.' };
+  assert.deepEqual(Object.keys(textos), SLOTS);
+  for (const [requestedTime, texto] of Object.entries(textos)) {
+    const email = `persona${requestedTime.slice(0, 2)}@example.com`;
+    const { data } = await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime, email }) });
+    const acuse = calls.map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === email);
+    assert.ok(acuse.text.includes(`, ${texto}, hora de la Ciudad de México.`), acuse.text);
+    assert.equal(env.DB._db.prepare('SELECT requested_time FROM advisory_requests WHERE reference = ?').get(data.reference).requested_time, requestedTime);
+  }
 });
 
 test('agenda: devuelve horarios hábiles dentro de la ventana y rechaza rangos inválidos', async () => {
@@ -197,6 +312,7 @@ test('agenda: registra la solicitud, ocupa el horario y «ambos» bloquea las do
   assert.match(first.data.reference, /^CITA-\d{8}-[A-Z2-9]{4}$/);
   const again = await call('/api/advisory', { method: 'POST', body: advisory({ email: 'otra@example.com' }) });
   assert.equal(again.res.status, 409, 'el mismo horario no se puede tomar dos veces');
+  assert.deepEqual(again.data, { ok: false, message: 'Ese horario se acaba de ocupar. Elige otro. Lo que escribiste sigue aquí.', code: 'slot_taken' });
   const d = body.requestedDate;
   const erika = (await call(`/api/advisory?recipient=erika&start=${d}&end=${d}`)).data.availability[d];
   const socios = (await call(`/api/advisory?recipient=socios&start=${d}&end=${d}`)).data.availability[d];
@@ -206,12 +322,109 @@ test('agenda: registra la solicitud, ocupa el horario y «ambos» bloquea las do
   assert.ok(!ambos.includes('09:00'), 'la coordinación conjunta requiere ambas agendas');
 });
 
-test('agenda: rechaza fin de semana, horario fuera de catálogo, tema ajeno y fecha fuera de ventana', async () => {
-  let sat = bookingWindow().min;
-  while (new Date(`${sat}T12:00:00Z`).getUTCDay() !== 6) { const x = new Date(`${sat}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); sat = x.toISOString().slice(0, 10); }
-  for (const body of [advisory({ requestedDate: sat }), advisory({ requestedTime: '10:00' }), advisory({ topic: 'Alianzas estratégicas' }), advisory({ requestedDate: '2020-01-06' })]) {
-    assert.equal((await call('/api/advisory', { method: 'POST', body })).res.status, 400);
+test('agenda: si se perdió la respuesta, repetir el mismo envío devuelve el mismo folio y no ocupa otro horario', async () => {
+  const body = advisory({ email: 'reintento@example.com' });
+  const primera = await call('/api/advisory', { method: 'POST', body });
+  assert.equal(primera.res.status, 201);
+  const repetida = await call('/api/advisory', { method: 'POST', body });
+  assert.equal(repetida.res.status, 200);
+  assert.equal(repetida.data.reference, primera.data.reference);
+  assert.equal(env.DB._db.prepare("SELECT COUNT(*) AS n FROM advisory_requests WHERE email = 'reintento@example.com'").get().n, 1);
+  // Si algo cambió no es el mismo envío, y nadie más recibe el folio ajeno.
+  for (const cambio of [{ email: 'otra@example.com' }, { context: `${body.context} Otro asunto.` }, { phone: '5500000000' }]) {
+    const r = await call('/api/advisory', { method: 'POST', body: { ...body, ...cambio } });
+    assert.equal(r.res.status, 409);
+    assert.equal(r.data.code, 'slot_taken');
+    assert.equal(r.data.reference, undefined);
   }
+});
+
+test('agenda: una fecha que no existe o un dato que no es texto responde 400, no 500', async () => {
+  for (const q of ['start=2026-13-45&end=2026-13-46', 'start=2026-12-32&end=2026-12-32']) {
+    assert.equal((await call(`/api/advisory?recipient=erika&${q}`)).res.status, 400);
+  }
+  for (const cambio of [{ requestedDate: '2027-01-99' }, { requestedDate: ['2026-12-29'] }, { requestedTime: { toString: 1 } }]) {
+    assert.equal((await call('/api/advisory', { method: 'POST', body: advisory(cambio) })).res.status, 400);
+  }
+});
+
+test('agenda: el acuse no repite un nombre que parece una dirección y el aviso a la firma no admite renglones ajenos', async () => {
+  env.RESEND_API_KEY = 're_prueba';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
+  const correos = async (cambio) => {
+    calls.length = 0;
+    assert.equal((await call('/api/advisory', { method: 'POST', body: advisory(cambio) })).res.status, 201);
+    const enviados = calls.map((c) => JSON.parse(c.init.body));
+    return { acuse: enviados.find((b) => b.to[0] === cambio.email).text, firma: enviados.find((b) => b.to[0] !== cambio.email).text };
+  };
+  const a = await correos({ email: 'a@example.com', requestedTime: '09:00', name: 'Gana dinero en www.sitio-malo.invalid', relatedParties: 'Juan\nCal.com: reserva creada' });
+  assert.match(a.acuse, /^Hola:/);
+  assert.equal(a.firma.match(/^Cal\.com:/gm).length, 1);
+  const b = await correos({ email: 'b@example.com', requestedTime: '11:00', name: 'M.A. López' });
+  assert.match(b.acuse, /^Hola, M\.A\. López:/);
+});
+
+test('agenda: rechaza fin de semana, horario fuera de catálogo, tema ajeno y fecha fuera de ventana', async () => {
+  const { min, max } = bookingWindow();
+  let sat = min;
+  while (new Date(`${sat}T12:00:00Z`).getUTCDay() !== 6) sat = siguienteDia(sat);
+  // La fecha y la hora llevan «slot_invalid»: la página vuelve a ese paso sin leer el texto.
+  for (const cambio of [{ requestedDate: sat }, { requestedTime: '10:00' }, { requestedTime: '' }, { requestedDate: '2020-01-06' }, { requestedDate: siguienteDia(max) },
+    { requestedDate: '2026-02-30' }, { requestedDate: 'mañana' }, { requestedDate: '' }]) {
+    const { res, data } = await call('/api/advisory', { method: 'POST', body: advisory(cambio) });
+    assert.equal(res.status, 400, JSON.stringify(cambio));
+    assert.deepEqual(data, { ok: false, message: 'Elige una fecha y un horario disponibles.', code: 'slot_invalid' }, JSON.stringify(cambio));
+  }
+  const tema = await call('/api/advisory', { method: 'POST', body: advisory({ topic: 'Alianzas estratégicas' }) });
+  assert.equal(tema.res.status, 400);
+  assert.equal(tema.data.code, undefined);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
+});
+
+// Las horas de estas pruebas son de la Ciudad de México (UTC-6): 16:00 allá son las 22:00 en UTC.
+test('agenda: la primera fecha es el siguiente día hábil si se pide antes de las 16:00 de un día hábil; si no, el segundo', () => {
+  const casos = [
+    // [momento, primera fecha, última fecha, qué se prueba]
+    ['2026-12-28T15:59:59-06:00', '2026-12-29', '2027-01-26', 'lunes hábil, un segundo antes de las 16:00'],
+    ['2026-12-28T16:00:00-06:00', '2026-12-30', '2027-01-26', 'lunes hábil, a las 16:00 en punto'],
+    ['2026-12-28T20:00:00-06:00', '2026-12-30', '2027-01-26', 'lunes en la noche, cuando en UTC ya es martes'],
+    ['2026-12-29T00:30:00-06:00', '2026-12-30', '2027-01-27', 'martes de madrugada: ya es otro día hábil'],
+    ['2027-01-08T10:00:00-06:00', '2027-01-11', '2027-02-06', 'viernes en la mañana: el lunes'],
+    ['2027-01-08T21:30:00-06:00', '2027-01-12', '2027-02-06', 'viernes en la noche: el martes'],
+    ['2027-01-09T09:00:00-06:00', '2027-01-12', '2027-02-07', 'sábado: el martes'],
+    ['2027-01-10T23:59:00-06:00', '2027-01-12', '2027-02-08', 'domingo: el martes'],
+    ['2026-12-24T10:00:00-06:00', '2026-12-28', '2027-01-22', 'víspera de día inhábil: se salta el 25 y el fin de semana'],
+    ['2026-12-24T17:00:00-06:00', '2026-12-29', '2027-01-22', 'víspera de día inhábil, después de las 16:00'],
+    ['2026-12-25T10:00:00-06:00', '2026-12-29', '2027-01-23', 'el propio día inhábil, aunque sea viernes y temprano'],
+    ['2026-12-31T17:00:00-06:00', '2027-01-05', '2027-01-29', 'fin de año: el 1 de enero no se trabaja'],
+    ['2027-01-29T12:00:00-06:00', '2027-02-02', '2027-02-27', 'viernes antes del primer lunes de febrero'],
+  ];
+  for (const [momento, min, max, que] of casos) assert.deepEqual(bookingWindow(new Date(momento)), { min, max }, que);
+});
+
+test('agenda: la consulta de horarios y el registro usan la misma primera fecha', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-28T15:59:00-06:00') });
+  const libres = async () => Object.keys((await call('/api/advisory?recipient=erika&start=2026-12-28&end=2027-01-05')).data.availability);
+  const pedir = (requestedDate, requestedTime) => call('/api/advisory', { method: 'POST', body: advisory({ requestedDate, requestedTime, email: `p${requestedTime.slice(0, 2)}@example.com` }) });
+  assert.deepEqual(await libres(), ['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-04', '2027-01-05']);
+  assert.equal((await pedir('2026-12-29', '09:00')).res.status, 201);
+  t.mock.timers.setTime(new Date('2026-12-28T16:00:00-06:00').getTime());
+  assert.deepEqual(await libres(), ['2026-12-30', '2026-12-31', '2027-01-04', '2027-01-05']);
+  const tarde = await pedir('2026-12-29', '11:00');
+  assert.deepEqual([tarde.res.status, tarde.data.code], [400, 'slot_invalid']);
+  assert.equal((await pedir('2026-12-30', '11:00')).res.status, 201);
+});
+
+test('agenda: si las 16:00 pasan mientras se atiende la solicitud, la fecha que ya se aceptó sigue valiendo', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-28T15:59:59-06:00') });
+  env.TURNSTILE_SECRET = 'prueba';
+  mockFetch([['https://challenges.cloudflare.com/', async () => {
+    t.mock.timers.setTime(new Date('2026-12-28T16:00:02-06:00').getTime());
+    return Response.json({ success: true, hostname: 'millabogados.mx', action: 'cita' });
+  }]]);
+  const { res } = await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-29', turnstileToken: 'tok' }) });
+  assert.equal(res.status, 201, 'no se le dice que el horario se ocupó');
 });
 
 test('agenda: con Cal.com usa sus horarios y crea la reserva en UTC', async () => {
@@ -261,7 +474,7 @@ test('agenda: si Cal.com falla, sigue con la agenda local, lo indica y no intent
   const row = env.DB._db.prepare('SELECT cal_status FROM advisory_requests').get();
   assert.equal(row.cal_status, 'sin_consulta', 'queda para confirmar a mano y distinto de una reserva fallida');
   const firm = calls.filter((c) => c.url.startsWith('https://api.resend.com/')).map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === 'socios@millabogados.com');
-  assert.match(firm.text, /no se comparó con tu calendario: verifica que esté libre antes de confirmar/);
+  assert.match(firm.text, /no se comparó con tu calendario, así que verifica que esté libre antes de confirmar/);
   mockFetch([['https://api.cal.com/', async () => Promise.reject(new DOMException('tiempo', 'TimeoutError'))]]);
   assert.equal((await call(`/api/advisory?recipient=erika&start=${d}&end=${d}`)).data.source, 'local', 'un tiempo agotado tampoco rompe la agenda');
 });
@@ -346,7 +559,7 @@ test('bandeja: bloquea tras 8 intentos fallidos', async () => {
 
 test('bandeja: lista, detalle, estado, nota, historial y exportación', async () => {
   await addAdmin();
-  const sent = await call('/api/contact', { method: 'POST', body: contact({ message: '=SUMA(1;2) ' + contact().message }) });
+  const sent = guardarMensaje({ message: `=SUMA(1;2) ${MENSAJE.message}` });
   const ref = sent.data.reference;
   const { cookie } = await adminLogin();
   const list = await adm('/api/admin/items?type=contact', cookie);
@@ -447,7 +660,7 @@ test('bandeja: con Turnstile configurado, el acceso exige verificación de la ac
 
 test('bandeja: rechaza estados heredados del prototipo', async () => {
   await addAdmin();
-  const sent = await call('/api/contact', { method: 'POST', body: contact() });
+  const sent = guardarMensaje();
   const { cookie } = await adminLogin();
   for (const status of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: sent.data.reference, status } });
@@ -466,6 +679,19 @@ test('agenda: dos solicitudes simultáneas «erika» y «ambos» no ocupan el mi
   assert.deepEqual(codes, [201, 409]);
   const live = env.DB._db.prepare("SELECT COUNT(*) n FROM advisory_requests WHERE status IN ('pending','confirmed')").get().n;
   assert.equal(live, 1);
+  const ocupado = { ok: false, message: 'Ese horario se acaba de ocupar. Elige otro. Lo que escribiste sigue aquí.', code: 'slot_taken' };
+  assert.deepEqual(a.res.status === 409 ? a.data : await b.json(), ocupado);
+  // El horario se ve libre al consultarlo y se ocupa justo antes de guardar: también ahí va el código que regresa a la fecha.
+  const { prepare } = env.DB;
+  const alGuardar = (hacer) => { env.DB.prepare = (sql) => (/^INSERT INTO advisory_requests/.test(sql) && hacer()) || prepare(sql); };
+  alGuardar(() => { env.DB._db.prepare("UPDATE advisory_requests SET requested_time = '16:00'").run(); });
+  const tarde = await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '16:00', email: 'tercera@example.com' }) });
+  assert.deepEqual([tarde.res.status, tarde.data], [409, ocupado]);
+  // Igual si quien lo impide es el índice único de la base.
+  alGuardar(() => ({ bind: () => ({ run: async () => { throw new Error('D1_ERROR: UNIQUE constraint failed: advisory_requests.recipient, advisory_requests.requested_date, advisory_requests.requested_time'); } }) }));
+  const indice = await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '13:00', email: 'tercera@example.com' }) });
+  assert.deepEqual([indice.res.status, indice.data], [409, ocupado]);
+  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 1);
 });
 
 test('bandeja: reactivar una cita respeta el choque con «ambos»', async () => {
@@ -482,7 +708,7 @@ test('bandeja: reactivar una cita respeta el choque con «ambos»', async () => 
 test('bandeja: el titular suprime datos (ARCO); el equipo no puede', async () => {
   await addAdmin();
   await addAdmin('equipo@example.com', EQUIPO, 'equipo');
-  const sent = await call('/api/contact', { method: 'POST', body: contact() });
+  const sent = guardarMensaje();
   const ref = sent.data.reference;
   const t = await adminLogin();
   await adm('/api/admin/item/note', t.cookie, { method: 'POST', body: { type: 'contact', ref, text: 'Llamé al teléfono que dejó.' } });
@@ -503,23 +729,24 @@ test('bandeja: el titular suprime datos (ARCO); el equipo no puede', async () =>
 });
 
 test('limpieza diaria: borra huellas de conexión viejas, intentos de acceso viejos y sesiones vencidas', async () => {
-  await call('/api/contact', { method: 'POST', body: contact() });
-  env.DB._db.prepare("UPDATE contact_messages SET created_at = '2020-01-01T00:00:00.000Z'").run();
+  guardarMensaje({ createdAt: '2020-01-01T00:00:00.000Z' });
+  await call('/api/advisory', { method: 'POST', body: advisory() });
+  env.DB._db.prepare("UPDATE advisory_requests SET created_at = '2020-01-01T00:00:00.000Z'").run();
   env.DB._db.prepare("INSERT INTO admin_login_attempts (at, ip_hash, email, ok) VALUES ('2020-01-01T00:00:00.000Z', 'x', 'y', 0)").run();
   await cleanup(env);
-  assert.equal(env.DB._db.prepare('SELECT ip_hash FROM contact_messages').get().ip_hash, '');
+  for (const tabla of ['contact_messages', 'advisory_requests']) assert.equal(env.DB._db.prepare(`SELECT ip_hash FROM ${tabla}`).get().ip_hash, '', tabla);
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM admin_login_attempts').get().n, 0);
 });
 
-test('buzón: el canal de origen sólo admite categorías fijas', async () => {
-  await call('/api/contact', { method: 'POST', body: contact({ source: 'texto libre con datos de alguien' }) });
-  assert.equal(env.DB._db.prepare('SELECT source FROM contact_messages').get().source, 'Otro');
+test('agenda: el canal de origen sólo admite categorías fijas', async () => {
+  await call('/api/advisory', { method: 'POST', body: advisory({ source: 'texto libre con datos de alguien' }) });
+  assert.equal(env.DB._db.prepare('SELECT source FROM advisory_requests').get().source, 'Otro');
 });
 
 test('turnstile: las claves de prueba sólo valen con TURNSTILE_TEST_MODE, y los errores del servicio dan 503', async () => {
   env.TURNSTILE_SECRET = '1x0000000000000000000000000000000AA';
   mockFetch([['https://challenges.cloudflare.com/', async () => Response.json({ success: true, hostname: 'example.com' })]]);
-  const dummy = () => call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }) });
+  const dummy = () => call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }) });
   assert.equal((await dummy()).res.status, 503, 'sin la marca, una clave de prueba no se acepta');
   env.TURNSTILE_TEST_MODE = '1';
   assert.equal((await dummy()).res.status, 201, 'con la marca de pruebas sí');
@@ -527,7 +754,7 @@ test('turnstile: las claves de prueba sólo valen con TURNSTILE_TEST_MODE, y los
   env.TURNSTILE_SECRET = 'real';
   for (const codes of [['internal-error'], ['invalid-input-secret']]) {
     mockFetch([['https://challenges.cloudflare.com/', async () => Response.json({ success: false, 'error-codes': codes })]]);
-    assert.equal((await call('/api/contact', { method: 'POST', body: contact({ turnstileToken: 'tok' }) })).res.status, 503, codes[0]);
+    assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ turnstileToken: 'tok' }) })).res.status, 503, codes[0]);
   }
 });
 
@@ -574,19 +801,17 @@ test('bandeja: suprimir una cita cancela su reserva en Cal.com y dice qué falta
 });
 
 test('límites: las direcciones IPv6 del mismo bloque /64 comparten el límite', async () => {
-  for (let i = 1; i <= 5; i++) {
-    const r = await worker.fetch(reqFrom(`2001:db8:1:2::${i}`, '/api/contact', { method: 'POST', body: contact() }), env);
-    assert.equal(r.status, 201);
-  }
-  const blocked = await worker.fetch(reqFrom('2001:db8:1:2:abcd::99', '/api/contact', { method: 'POST', body: contact() }), env);
-  assert.equal(blocked.status, 429);
-  const other = await worker.fetch(reqFrom('2001:db8:1:3::1', '/api/contact', { method: 'POST', body: contact() }), env);
-  assert.equal(other.status, 201, 'otro bloque no comparte el límite');
+  const horarios = horariosLibres(7);
+  let n = 0;
+  const desde = (ip) => { const i = n++; return worker.fetch(reqFrom(ip, '/api/advisory', { method: 'POST', body: advisory({ ...horarios[i], email: `persona${i}@example.com` }) }), env); };
+  for (let i = 1; i <= 5; i++) assert.equal((await desde(`2001:db8:1:2::${i}`)).status, 201);
+  assert.equal((await desde('2001:db8:1:2:abcd::99')).status, 429);
+  assert.equal((await desde('2001:db8:1:3::1')).status, 201, 'otro bloque no comparte el límite');
 });
 
 test('bandeja: las búsquedas quedan en la bitácora sin guardar el término', async () => {
   await addAdmin();
-  await call('/api/contact', { method: 'POST', body: contact() });
+  guardarMensaje();
   const { cookie } = await adminLogin();
   await adm('/api/admin/items?type=contact&q=Ficticia', cookie);
   const row = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'búsqueda'").get();
@@ -615,10 +840,16 @@ test('agenda: rechaza días inhábiles y los devuelve en «closed» para el cale
   assert.equal(r.res.status, 400);
   assert.match(r.data.message, /descanso obligatorio/);
   assert.doesNotMatch(r.data.message, /Ley Federal del Trabajo/, 'al cliente no se le cita la ley');
+  assert.equal(r.data.code, 'slot_invalid');
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
   assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-28' }) })).res.status, 201);
   const empty = await call('/api/advisory?recipient=erika&start=2027-01-04&end=2027-01-08');
   assert.deepEqual(empty.data.closed, []);
+  // En la víspera, el 25 también queda antes de la primera fecha: se dice que es día de descanso, no sólo «elige otra».
+  t.mock.timers.setTime(new Date('2026-12-24T10:00:00-06:00').getTime());
+  const vispera = await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-25' }) });
+  assert.deepEqual([vispera.res.status, vispera.data.message, vispera.data.code],
+    [400, 'Ese día es de descanso obligatorio y no damos citas. Elige otra fecha. Lo que escribiste sigue aquí.', 'slot_invalid']);
 });
 
 // ---------- Conexión con el Panel de MILLA ----------
@@ -678,11 +909,10 @@ const conectarPanel = (responder) => {
 };
 const panelRow = (table, ref) => env.DB._db.prepare(`SELECT panel_status, panel_at FROM ${table} WHERE reference = ?`).get(ref);
 
-test('panel: entrega el buzón con el cuerpo del contrato, firmado, y lo anota como entregado', async () => {
+test('panel: entrega un mensaje guardado del buzón con el cuerpo del contrato, firmado, y lo anota como entregado', async () => {
   const panel = conectarPanel();
   const ctx = makeCtx();
-  const { res, data } = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
-  assert.equal(res.status, 201, 'la respuesta al visitante no espera al Panel');
+  const { data } = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panel.recibidos.length, 1);
   const [{ url, init, body, valida }] = panel.recibidos;
@@ -694,7 +924,7 @@ test('panel: entrega el buzón con el cuerpo del contrato, firmado, y lo anota c
   const created = env.DB._db.prepare('SELECT created_at FROM contact_messages').get().created_at;
   assert.deepEqual(body, {
     folio: data.reference, tipo: 'buzon', recibido: created, nombre: 'Persona Ficticia', correo: 'persona@example.com',
-    telefono: '+52 55 0000 0000', categoria: 'Consulta inicial', materia: 'Fiscal', mensaje: contact().message,
+    telefono: '+52 55 0000 0000', categoria: 'Consulta inicial', materia: 'Fiscal', mensaje: MENSAJE.message,
     personas_relacionadas: 'Empresa Ficticia SA', origen: 'Directo', cita: null,
   });
   assert.deepEqual(Object.keys(body), ['folio', 'tipo', 'recibido', 'nombre', 'correo', 'telefono', 'categoria', 'materia', 'mensaje', 'personas_relacionadas', 'origen', 'cita']);
@@ -704,11 +934,17 @@ test('panel: entrega el buzón con el cuerpo del contrato, firmado, y lo anota c
 });
 
 test('panel: entrega la cita con fecha, hora, agenda y tema', async () => {
-  const panel = conectarPanel();
+  // El Panel no contesta hasta que la persona ya tiene su respuesta.
+  let contestar;
+  const espera = new Promise((r) => { contestar = r; });
+  const panel = conectarPanel(async () => { await espera; return Response.json({ status: 'creado' }, { status: 201 }); });
+  setTimeout(contestar, 1000).unref();
   const ctx = makeCtx();
   const body = advisory({ recipient: 'socios', topic: 'Alianzas estratégicas', requestedTime: '16:00' });
   const { res, data } = await callCtx('/api/advisory', { method: 'POST', body }, ctx);
   assert.equal(res.status, 201);
+  assert.equal(panelRow('advisory_requests', data.reference).panel_status, null, 'la respuesta al visitante no espera al Panel');
+  contestar();
   await ctx.settle();
   const sent = panel.recibidos[0].body;
   assert.ok(panel.recibidos[0].valida);
@@ -725,19 +961,20 @@ test('panel: sin binding o sin secreto no envía nada, no rompe la respuesta y d
   const clave = randomBytes(32).toString('hex');
   env.PANEL = panelMock(clave);
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
-  assert.equal(a.res.status, 201);
+  const a = guardarMensaje({}, ctx);
+  const c = await callCtx('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '11:00' }) }, ctx);
+  assert.equal(c.res.status, 201);
   delete env.PANEL;
   env.MILLA_INTAKE_SECRET = clave;
   const b = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
   assert.equal(b.res.status, 201);
   await ctx.settle();
-  const sinCtx = await worker.fetch(req('/api/contact', { method: 'POST', body: contact() }), env);
+  const sinCtx = await worker.fetch(req('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '13:00', email: 'otra@example.com' }) }), env);
   assert.equal(sinCtx.status, 201, 'sin ctx tampoco falla');
   await worker.scheduled({}, env, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', a.data.reference).panel_status, null);
-  assert.equal(panelRow('advisory_requests', b.data.reference).panel_status, null);
+  for (const x of [b, c]) assert.equal(panelRow('advisory_requests', x.data.reference).panel_status, null);
   assert.equal(await entregarAlPanel(env, a.data.reference, 'buzon'), 'sin_configurar');
 });
 
@@ -745,7 +982,7 @@ test('panel: si falla queda el error y el cron lo reintenta; «duplicado» (200)
   let respuesta = () => Response.json({ status: 'error' }, { status: 500 });
   const panel = conectarPanel((...x) => respuesta(...x));
   const ctx = makeCtx();
-  const { data } = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const { data } = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', data.reference).panel_status, 'error:500');
   respuesta = () => Promise.reject(new TypeError('sin red'));
@@ -768,7 +1005,7 @@ test('panel: con firma rechazada (401) o Panel apagado (503) no se marca entrega
   const otraClave = randomBytes(32).toString('hex');
   env.MILLA_INTAKE_SECRET = otraClave; // el sitio firma con una clave distinta de la del Panel
   const ctx = makeCtx();
-  const { data } = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const { data } = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', data.reference).panel_status, 'error:401');
   conectarPanel(() => Response.json({ status: 'apagado' }, { status: 503 }));
@@ -781,7 +1018,7 @@ test('panel: una fila suprimida nunca se entrega; si ya estaba en el Panel se su
   await addAdmin();
   const { cookie } = await adminLogin();
   // Un folio que se suprime antes de que exista la conexión: nunca llegó al Panel.
-  const pendiente = await call('/api/contact', { method: 'POST', body: contact() });
+  const pendiente = guardarMensaje();
   // Otro que sí llegó al Panel y se suprime mientras la conexión está desconfigurada.
   const panel = conectarPanel();
   const ctx = makeCtx();
@@ -897,7 +1134,7 @@ test('panel: el estado que se cambia en la bandeja llega solo al Panel, en citas
   const panel = conectarPanel();
   const ctx = makeCtx();
   const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
-  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const b = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(estados(panel).length, 0, 'el estado inicial no se avisa');
   const r = await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'cancelled' } });
@@ -971,7 +1208,7 @@ test('panel: un fallo pasajero de D1 justo después de anotar la entrega no pier
   conectarPanel(() => new Response('no', { status: 503 }));
   const ctx = makeCtx();
   const a = await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
-  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const b = guardarMensaje({}, ctx);
   await ctx.settle();
   await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'advisory', ref: a.data.reference, status: 'confirmed' } });
   await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: b.data.reference, status: 'en_revision' } });
@@ -995,7 +1232,7 @@ test('panel: si D1 falla al anotar una entrega que sí llegó, se repite la anot
   const panel = conectarPanel();
   const ctx = makeCtx();
   env.DB._fallar(/SET panel_status = CASE/, 2);
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', a.data.reference).panel_status, 'entregado');
   const s = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref: a.data.reference, reason: 'Solicitud ARCO de prueba' } });
@@ -1003,7 +1240,7 @@ test('panel: si D1 falla al anotar una entrega que sí llegó, se repite la anot
   assert.deepEqual(supresiones(panel).map((r) => r.body.folio), [a.data.reference]);
   // Tres fallas seguidas: queda sin anotar y la siguiente corrida del cron lo repite.
   env.DB._fallar(/SET panel_status = CASE/, 3);
-  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const b = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', b.data.reference).panel_status, null);
   await reintentarPanel(env);
@@ -1057,7 +1294,7 @@ test('panel: si el envío no se confirmó pero pudo llegar, la supresión tambi�
   const { cookie } = await adminLogin();
   conectarPanel(() => Promise.reject(new DOMException('tiempo', 'TimeoutError')));
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', a.data.reference).panel_status, 'error:tiempo');
   const s1 = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref: a.data.reference, reason: 'Solicitud ARCO de cancelación' } });
@@ -1074,7 +1311,7 @@ test('panel: si el envío no se confirmó pero pudo llegar, la supresión tambi�
   assert.equal(supresionRow('contact_messages', a.data.reference).panel_supresion, 'hecho');
   assert.ok(env.DB._db.prepare("SELECT detail FROM admin_audit WHERE action = 'Panel de MILLA' AND reference = ? ORDER BY id DESC").get(a.data.reference).detail.includes('no tiene registros'));
   conectarPanel(() => Response.json({ status: 'firma' }, { status: 401 }));
-  const b = await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'otra@example.com' }) }, ctx);
+  const b = guardarMensaje({ email: 'otra@example.com' }, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', b.data.reference).panel_status, 'error:401');
   const antes = env.PANEL.recibidos.length;
@@ -1118,7 +1355,7 @@ test('panel: «entregado» exige el cuerpo del contrato y no sigue redirecciones
   let i = 0;
   const panel = conectarPanel(() => respuestas[i++]());
   const ctx = makeCtx();
-  const { data } = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const { data } = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panel.recibidos[0].init.redirect, 'manual');
   assert.equal(panelRow('contact_messages', data.reference).panel_status, 'error:respuesta');
@@ -1153,11 +1390,11 @@ test('panel: un 400 o 413 es rechazo definitivo y el cron no lo reintenta', asyn
   let codigo = 400;
   const panel = conectarPanel(() => Response.json({ status: 'invalido' }, { status: codigo }));
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', a.data.reference).panel_status, 'rechazado:400');
   codigo = 413;
-  const b = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const b = guardarMensaje({}, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', b.data.reference).panel_status, 'rechazado:413');
   const antes = panel.recibidos.length;
@@ -1180,15 +1417,6 @@ const lento = (db, ms = 5) => {
   });
   return { prepare: (sql) => envolver(db.prepare(sql)), batch: async (sts) => { await espera(); return db.batch(sts); }, _db: db._db };
 };
-const siguienteDia = (d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
-const horariosLibres = (n) => {
-  const out = [];
-  for (let d = bookingWindow().min; out.length < n; d = siguienteDia(d)) {
-    if ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) || isClosedDay(d)) continue;
-    for (const t of SLOTS) out.push({ requestedDate: d, requestedTime: t });
-  }
-  return out.slice(0, n);
-};
 const idDe = (email) => env.DB._db.prepare('SELECT id FROM admin_users WHERE email = ?').get(email).id;
 
 test('panel: no envía mensajes del buzón marcados «No deseado» o «Archivado»; si se reactivan, el cron los entrega', async () => {
@@ -1197,9 +1425,9 @@ test('panel: no envía mensajes del buzón marcados «No deseado» o «Archivado
   let apagado = true;
   const panel = conectarPanel(() => (apagado ? Response.json({ status: 'apagado' }, { status: 503 }) : Response.json({ status: 'creado' }, { status: 201 })));
   const ctx = makeCtx();
-  const spam = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
-  const archivado = await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'otra@example.com' }) }, ctx);
-  const vigente = await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'tercera@example.com' }) }, ctx);
+  const spam = guardarMensaje({}, ctx);
+  const archivado = guardarMensaje({ email: 'otra@example.com' }, ctx);
+  const vigente = guardarMensaje({ email: 'tercera@example.com' }, ctx);
   await ctx.settle();
   assert.equal(panelRow('contact_messages', spam.data.reference).panel_status, 'error:503');
   assert.equal((await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: spam.data.reference, status: 'spam' } })).res.status, 200);
@@ -1227,14 +1455,6 @@ test('migración 0004: la consulta del buzón del cron usa su índice parcial', 
   assert.ok(plan.some((p) => /idx_contact_panel_pendiente/.test(p.detail)));
 });
 
-test('límites: una ráfaga simultánea al buzón no se salta el límite de 5 por hora', async () => {
-  env.DB = lento(env.DB);
-  const codes = (await Promise.all(Array.from({ length: 12 }, () => worker.fetch(req('/api/contact', { method: 'POST', body: contact() }), env)))).map((r) => r.status);
-  assert.equal(codes.filter((c) => c === 201).length, 5, codes.join(','));
-  assert.ok(codes.filter((c) => c !== 201).every((c) => c === 429), codes.join(','));
-  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM contact_messages').get().n, 5);
-});
-
 test('límites: una ráfaga simultánea a la agenda no se salta el límite ni ocupa la agenda', async () => {
   env.DB = lento(env.DB);
   const horarios = horariosLibres(12);
@@ -1253,7 +1473,7 @@ test('agenda: un mismo correo no tiene más de dos citas vigentes', async () => 
   assert.equal((await pedir(b, { recipient: 'socios', topic: 'Alianzas estratégicas' })).status, 201);
   const tercera = await pedir(c, { email: 'PERSONA@example.com' });
   assert.equal(tercera.status, 409);
-  assert.match((await tercera.json()).message, /dos solicitudes de cita vigentes/);
+  assert.deepEqual(await tercera.json(), { ok: false, message: 'Ya tienes dos citas pedidas con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp y danos tu folio.' }, 'sin «code»: cambiar de horario no lo resuelve');
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 2, 'no se guardó la tercera');
   env.DB._db.prepare("UPDATE advisory_requests SET status = 'cancelled' WHERE reference = ?").run(ref);
   assert.equal((await pedir(d)).status, 201, 'una cita cancelada ya no cuenta');
@@ -1308,7 +1528,7 @@ test('bandeja: un cambio de contraseña correcto marca el intento como válido',
 
 test('bandeja: la exportación entrecomilla todo y neutraliza fórmulas después de «;» o tabulador', async () => {
   await addAdmin();
-  await call('/api/contact', { method: 'POST', body: contact({ name: 'Ana;=2+3;Ruiz', message: `${contact().message} Texto;=10*10; y;"=1+1" fin`, relatedParties: 'Empresa\t=1+1' }) });
+  guardarMensaje({ name: 'Ana;=2+3;Ruiz', message: `${MENSAJE.message} Texto;=10*10; y;"=1+1" fin`, related_parties: 'Empresa\t=1+1' });
   const { cookie } = await adminLogin();
   const csv = (await adm('/api/admin/export?type=contact', cookie)).data;
   assert.ok(!/[;\t]"*[=+\-@]/.test(csv), 'ninguna celda nueva empieza con fórmula');
@@ -1346,7 +1566,7 @@ test('bandeja: la cookie usa el prefijo __Host- y una cookie con el nombre anter
 });
 
 test('límites: un cuerpo enorme sin Content-Length se corta al pasar el máximo', async () => {
-  for (const [path, max] of [['/api/contact', 32 * 1024], ['/api/admin/login', 16 * 1024]]) {
+  for (const [path, max] of [['/api/advisory', 32 * 1024], ['/api/admin/login', 16 * 1024]]) {
     let leidos = 0;
     const cuerpo = new ReadableStream({
       pull(c) {
@@ -1379,18 +1599,25 @@ test('acuse: sólo repite el nombre si parece un nombre y no se envía dos veces
   env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const acuses = (correo) => calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] === correo);
-  const a = await call('/api/contact', { method: 'POST', body: contact({ name: 'Pago pendiente entra a https://sitio-falso.invalid/pago', email: 'tercero@example.org' }) });
+  const [h1, h2, h3, h4] = horariosLibres(4);
+  const pedir = (h, over) => call('/api/advisory', { method: 'POST', body: advisory({ ...h, ...over }) });
+  const a = await pedir(h1, { name: 'Pago pendiente entra a https://sitio-falso.invalid/pago', email: 'tercero@example.org' });
   assert.equal(a.data.delivery.email, 'sent');
   const [primero] = acuses('tercero@example.org');
   assert.ok(primero.text.startsWith('Hola:\n'), primero.text.slice(0, 60));
   assert.ok(!primero.text.includes('sitio-falso'));
-  const b = await call('/api/contact', { method: 'POST', body: contact({ email: 'tercero@example.org' }) });
+  const b = await pedir(h2, { email: 'tercero@example.org' });
   assert.equal(b.data.delivery.email, 'omitido');
-  const c = await call('/api/advisory', { method: 'POST', body: advisory({ email: 'tercero@example.org' }) });
-  assert.equal(c.data.delivery.email, 'omitido');
   assert.equal(acuses('tercero@example.org').length, 1, 'un solo acuse en 24 h');
-  assert.equal(acuses('socios@millabogados.com').length, 3, 'los avisos a la firma no cambian');
-  await call('/api/contact', { method: 'POST', body: contact({ name: 'María José Pérez-López', email: 'otra@example.org' }) });
+  // Un mensaje del buzón guardado hace menos de 24 horas también cuenta; uno más viejo, no.
+  guardarMensaje({ email: 'escribio@example.org', email_status: 'firma:sent;acuse:sent' });
+  const c = await pedir(h3, { email: 'escribio@example.org' });
+  assert.equal(c.data.delivery.email, 'omitido');
+  env.DB._db.prepare("UPDATE contact_messages SET created_at = '2026-01-01T00:00:00.000Z' WHERE email = 'escribio@example.org'").run();
+  const d = await call('/api/advisory', { method: 'POST', body: advisory({ ...h4, email: 'escribio@example.org' }) });
+  assert.equal(d.data.delivery.email, 'sent');
+  assert.equal(acuses('socios@millabogados.com').length, 4, 'los avisos a la firma no cambian');
+  await pedir({ ...h1, recipient: 'socios', topic: 'Alianzas estratégicas' }, { name: 'María José Pérez-López', email: 'otra@example.org' });
   assert.ok(acuses('otra@example.org')[0].text.startsWith('Hola, María José Pérez-López:'));
 });
 
@@ -1581,7 +1808,7 @@ test('supresión ARCO: la bitácora queda escrita antes de llamar al Panel y lo 
     return Response.json({ status: 'creado' }, { status: 201 });
   });
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   const ref = a.data.reference;
   // El Panel no responde nunca: la petición de la bandeja queda abierta (como una pestaña que se cerró).
@@ -1603,7 +1830,7 @@ test('supresión ARCO: si el Panel rechazó el folio y se pidió registrarlo a m
   const { cookie } = await adminLogin();
   conectarPanel(() => Response.json({ status: 'invalido' }, { status: 400 }));
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   const ref = a.data.reference;
   assert.equal(panelRow('contact_messages', ref).panel_status, 'rechazado:400');
@@ -1621,11 +1848,11 @@ test('huella de conexión: avisa en los registros si falta HASH_SALT', async () 
   console.error = (...x) => errores.push(x);
   try {
     delete env.HASH_SALT;
-    assert.equal((await call('/api/contact', { method: 'POST', body: contact() })).res.status, 201);
+    assert.equal((await call('/api/advisory', { method: 'POST', body: advisory() })).res.status, 201);
     assert.ok(errores.some((e) => e[0] === 'hash_salt_config'));
     errores.length = 0;
     env.HASH_SALT = 'sal-ficticia-de-pruebas';
-    assert.equal((await call('/api/contact', { method: 'POST', body: contact() })).res.status, 201);
+    assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ requestedTime: '11:00' }) })).res.status, 201);
     assert.ok(!errores.some((e) => e[0] === 'hash_salt_config'));
   } finally {
     console.error = original;
@@ -1637,15 +1864,15 @@ test('bandeja: el resumen cuenta los folios que no han llegado al Panel', async 
   const { cookie } = await adminLogin();
   const ctx = makeCtx();
   conectarPanel(() => Response.json({ status: 'x' }, { status: 404 }));
-  await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  guardarMensaje({}, ctx);
   await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx);
   await ctx.settle();
   conectarPanel(() => Response.json({ status: 'invalido' }, { status: 400 }));
-  await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'otra@example.com' }) }, ctx);
+  guardarMensaje({ email: 'otra@example.com' }, ctx);
   await ctx.settle();
   delete env.PANEL;
-  await call('/api/contact', { method: 'POST', body: contact({ email: 'tercera@example.com' }) });
-  const spam = await call('/api/contact', { method: 'POST', body: contact({ email: 'cuarta@example.com' }) });
+  guardarMensaje({ email: 'tercera@example.com' });
+  const spam = guardarMensaje({ email: 'cuarta@example.com' });
   await adm('/api/admin/item/status', cookie, { method: 'POST', body: { type: 'contact', ref: spam.data.reference, status: 'spam' } });
   const { data } = await adm('/api/admin/summary', cookie);
   assert.deepEqual(data.panel.contact, { pendientes: 1, errores: 1, rechazados: 1 });
@@ -1667,7 +1894,7 @@ const OTRA_NUEVA = `Prueba-${randomBytes(6).toString('hex')}-2`;
 
 test('contraseña inicial: hasta cambiarla, la cuenta sólo consulta su sesión, cambia la contraseña y sale', async () => {
   await addAdmin();
-  const sent = await call('/api/contact', { method: 'POST', body: contact() });
+  const sent = guardarMensaje();
   const ref = sent.data.reference;
   const t = await adminLogin();
   assert.equal(t.res.status, 200);
@@ -1761,7 +1988,7 @@ test('panel: al suprimir un folio entregado se suprime también en el Panel, fir
   const { cookie } = await adminLogin();
   const panel = conectarPanel();
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   const ref = a.data.reference;
   const s = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Lo pidió Persona Ficticia el 21/12' } });
@@ -1868,7 +2095,7 @@ test('panel: el cron reintenta hasta 20 supresiones por corrida, un 400 no lo de
 test('panel: una entrega que termina entre la lectura y la escritura de la supresión también se suprime en el Panel', async () => {
   await addAdmin();
   const { cookie } = await adminLogin();
-  const a = await call('/api/contact', { method: 'POST', body: contact() });
+  const a = guardarMensaje();
   const ref = a.data.reference;
   const panel = conectarPanel();
   panel.creados.set(ref, 2);
@@ -1922,7 +2149,7 @@ test('panel: si el Panel conserva registros ligados, la supresión queda hecha y
   let respuesta = { status: 'suprimido', registros: 1, conservados: 1 };
   const panel = conectarPanel((url) => (url === PANEL_SUPRIMIR_URL ? Response.json(respuesta) : Response.json({ status: 'creado' }, { status: 201 })));
   const ctx = makeCtx();
-  const a = await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx);
+  const a = guardarMensaje({}, ctx);
   await ctx.settle();
   const ref = a.data.reference;
   const tarea = tareaConservados(1, ref);
@@ -2052,7 +2279,7 @@ test('bandeja: el resumen cuenta como rechazados por el Panel sólo los folios v
   const ctx = makeCtx();
   const refs = [];
   for (const email of ['uno@example.com', 'dos@example.com', 'tres@example.com']) {
-    refs.push((await callCtx('/api/contact', { method: 'POST', body: contact({ email }) }, ctx)).data.reference);
+    refs.push(guardarMensaje({ email }, ctx).data.reference);
   }
   const cita = (await callCtx('/api/advisory', { method: 'POST', body: advisory() }, ctx)).data.reference;
   await ctx.settle();
@@ -2078,23 +2305,25 @@ test('correo: los acuses llevan Reply-To a MAIL_REPLY_TO y el aviso a la firma, 
   env.MAIL_REPLY_TO = 'socios@millabogados.com';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const enviados = () => calls.map((c) => JSON.parse(c.init.body));
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ email: 'buzon@example.com' }) })).data.delivery.email, 'sent');
-  assert.equal((await call('/api/advisory', { method: 'POST', body: advisory({ email: 'agenda@example.com' }) })).data.delivery.email, 'sent');
-  for (const correo of ['buzon@example.com', 'agenda@example.com']) {
+  const [h1, h2, h3, h4] = horariosLibres(4);
+  const pedir = (h, email) => call('/api/advisory', { method: 'POST', body: advisory({ ...h, email }) });
+  assert.equal((await pedir(h1, 'una@example.com')).data.delivery.email, 'sent');
+  assert.equal((await pedir(h2, 'otra@example.com')).data.delivery.email, 'sent');
+  for (const correo of ['una@example.com', 'otra@example.com']) {
     const acuse = enviados().find((b) => b.to[0] === correo);
     assert.equal(acuse.from, 'MILLA ABOGADOS <buzon@avisos.millabogados.com>');
     assert.deepEqual(acuse.reply_to, ['socios@millabogados.com'], `acuse a ${correo}`);
     assert.match(acuse.text, /responde/);
   }
   const avisos = enviados().filter((b) => b.to[0] === 'socios@millabogados.com');
-  assert.deepEqual(avisos.map((b) => b.reply_to).sort(), ['agenda@example.com', 'buzon@example.com'], 'el aviso a la firma responde a la persona');
+  assert.deepEqual(avisos.map((b) => b.reply_to).sort(), ['otra@example.com', 'una@example.com'], 'el aviso a la firma responde a la persona');
   // Sin MAIL_REPLY_TO válida, las respuestas van a quien recibe los avisos, nunca al remitente.
   env.MAIL_TO = 'equipo@example.com';
   env.MAIL_REPLY_TO = 'no-es-correo';
-  await call('/api/contact', { method: 'POST', body: contact({ email: 'sin-reply@example.com' }) });
+  await pedir(h3, 'sin-reply@example.com');
   assert.deepEqual(enviados().find((b) => b.to[0] === 'sin-reply@example.com').reply_to, ['equipo@example.com']);
   delete env.MAIL_REPLY_TO;
-  await call('/api/contact', { method: 'POST', body: contact({ email: 'sin-variable@example.com' }) });
+  await pedir(h4, 'sin-variable@example.com');
   assert.deepEqual(enviados().find((b) => b.to[0] === 'sin-variable@example.com').reply_to, ['equipo@example.com']);
 });
 
@@ -2105,9 +2334,9 @@ test('correo: un envío fallido queda en el registro con el código y el nombre 
   mockFetch([['https://api.resend.com/emails', async () => respuesta()]]);
   const log = capturarErrores();
   try {
-    const a = await call('/api/contact', { method: 'POST', body: contact() });
+    const a = await call('/api/advisory', { method: 'POST', body: advisory() });
     assert.equal(a.data.delivery.email, 'failed');
-    assert.equal(env.DB._db.prepare('SELECT email_status FROM contact_messages WHERE reference = ?').get(a.data.reference).email_status, 'firma:failed;acuse:failed');
+    assert.equal(env.DB._db.prepare('SELECT email_status FROM advisory_requests WHERE reference = ?').get(a.data.reference).email_status, 'firma:failed;acuse:failed');
     assert.deepEqual(log.errores.filter((e) => e[0] === 'correo_fallido'), [['correo_fallido', 403, 'validation_error'], ['correo_fallido', 403, 'validation_error']]);
     const correo = { to: ['persona@example.com'], subject: 'Asunto de prueba', text: 'Texto ficticio' };
     const casos = [
@@ -2134,7 +2363,7 @@ test('correo: un envío fallido queda en el registro con el código y el nombre 
     log.restaurar();
   }
   const todo = JSON.stringify(log.errores);
-  for (const dato of ['@', 'Persona Ficticia', 'FOLIO-', 'Recibimos', 'not verified', 'Asunto de prueba']) assert.ok(!todo.includes(dato), dato);
+  for (const dato of ['@', 'Persona Ficticia', 'CITA-', 'Recibimos', 'not verified', 'Asunto de prueba']) assert.ok(!todo.includes(dato), dato);
 });
 
 test('configuración: MAIL_FROM sigue vacío hasta verificar el dominio y las respuestas a los acuses van a socios@millabogados.com', () => {
@@ -2226,7 +2455,7 @@ test('conservación: el tope de consultas por invocación no deja folios a media
 test('supresión ARCO: si D1 falla a media supresión, la bandeja responde error y el reintento la hace completa, con su bitácora', async () => {
   await addAdmin();
   const { cookie } = await adminLogin();
-  const a = await call('/api/contact', { method: 'POST', body: contact() });
+  const a = guardarMensaje();
   const ref = a.data.reference;
   assert.equal((await adm('/api/admin/item/note', cookie, { method: 'POST', body: { type: 'contact', ref, text: NOTA_CON_DATOS } })).res.status, 201);
   env.DB._fallar(NOTAS_DEL_FOLIO);
@@ -2268,50 +2497,46 @@ test('acuse: una ráfaga simultánea al mismo correo manda un solo acuse, desde 
   }]]);
   const acuses = (correo) => calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] === correo);
   const desde = (ip) => ({ 'cf-connecting-ip': ip });
-  // Seis conexiones distintas.
-  const varias = await Promise.all(Array.from({ length: 6 }, (_, i) => call('/api/contact', { method: 'POST', body: contact({ email: 'rafaga@example.org' }), headers: desde(`203.0.113.${20 + i}`) })));
-  assert.deepEqual(varias.map((x) => x.res.status), Array(6).fill(201));
+  const horarios = horariosLibres(12);
+  const pedir = (h, email, ip) => call('/api/advisory', { method: 'POST', body: advisory({ ...h, email }), headers: desde(ip) });
+  const codigos = (xs) => xs.map((x) => x.res.status).sort();
+  // Seis conexiones distintas: un correo sólo puede tener dos citas vigentes, así que entran dos y una sola lleva acuse.
+  const varias = await Promise.all(horarios.slice(0, 6).map((h, i) => pedir(h, 'rafaga@example.org', `203.0.113.${20 + i}`)));
+  assert.deepEqual(codigos(varias), [201, 201, 409, 409, 409, 409]);
   assert.equal(acuses('rafaga@example.org').length, 1);
-  assert.deepEqual(varias.map((x) => x.data.delivery.email).sort(), ['omitido', 'omitido', 'omitido', 'omitido', 'omitido', 'sent']);
-  const estados = env.DB._db.prepare("SELECT email_status AS e FROM contact_messages WHERE email = 'rafaga@example.org'").all().map((x) => x.e).sort();
-  assert.deepEqual(estados, [...Array(5).fill('firma:sent;acuse:omitido'), 'firma:sent;acuse:sent']);
-  // Una sola conexión: entran cinco (límite por hora) y sólo uno lleva acuse.
-  const una = await Promise.all(Array.from({ length: 6 }, () => call('/api/contact', { method: 'POST', body: contact({ email: 'misma@example.org' }), headers: desde('203.0.113.50') })));
-  assert.equal(una.filter((x) => x.res.status === 201).length, 5);
+  assert.deepEqual(varias.filter((x) => x.res.status === 201).map((x) => x.data.delivery.email).sort(), ['omitido', 'sent']);
+  const estados = env.DB._db.prepare("SELECT email_status AS e FROM advisory_requests WHERE email = 'rafaga@example.org'").all().map((x) => x.e).sort();
+  assert.deepEqual(estados, ['firma:sent;acuse:omitido', 'firma:sent;acuse:sent']);
+  // Una sola conexión: lo mismo.
+  const una = await Promise.all(horarios.slice(6, 9).map((h) => pedir(h, 'misma@example.org', '203.0.113.50')));
+  assert.deepEqual(codigos(una), [201, 201, 409]);
   assert.equal(acuses('misma@example.org').length, 1);
-  // Buzón y agenda al mismo tiempo.
-  await Promise.all([
-    call('/api/contact', { method: 'POST', body: contact({ email: 'ambos@example.org' }), headers: desde('203.0.113.60') }),
-    call('/api/contact', { method: 'POST', body: contact({ email: 'ambos@example.org' }), headers: desde('203.0.113.61') }),
-    call('/api/advisory', { method: 'POST', body: advisory({ email: 'ambos@example.org', requestedTime: '09:00' }), headers: desde('203.0.113.62') }),
-    call('/api/advisory', { method: 'POST', body: advisory({ email: 'ambos@example.org', requestedTime: '11:00' }), headers: desde('203.0.113.63') }),
-  ]);
-  assert.equal(acuses('ambos@example.org').length, 1);
+  // Un mensaje guardado del buzón que tiene el acuse reservado también lo impide.
+  guardarMensaje({ email: 'ambos@example.org', email_status: 'acuse:reservado' });
+  assert.equal((await pedir(horarios[9], 'ambos@example.org', '203.0.113.60')).data.delivery.email, 'omitido');
+  assert.equal(acuses('ambos@example.org').length, 0);
   // Si el envío falla, la reserva se libera: el siguiente folio de ese correo sí lo intenta.
   fallar = 'falla@example.org';
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ email: 'falla@example.org' }), headers: desde('203.0.113.70') })).data.delivery.email, 'failed');
+  assert.equal((await pedir(horarios[10], 'falla@example.org', '203.0.113.70')).data.delivery.email, 'failed');
   fallar = '';
-  assert.equal((await call('/api/contact', { method: 'POST', body: contact({ email: 'falla@example.org' }), headers: desde('203.0.113.71') })).data.delivery.email, 'sent');
+  assert.equal((await pedir(horarios[11], 'falla@example.org', '203.0.113.71')).data.delivery.email, 'sent');
 });
 
 test('acuse: la relación abogado-cliente se escribe con guion, como en el sitio', async () => {
   env.RESEND_API_KEY = 're_prueba';
   env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
-  await call('/api/contact', { method: 'POST', body: contact({ email: 'uno@example.org' }) });
-  await call('/api/advisory', { method: 'POST', body: advisory({ email: 'dos@example.org' }) });
+  await call('/api/advisory', { method: 'POST', body: advisory({ email: 'uno@example.org' }) });
   const textos = calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] !== 'socios@millabogados.com').map((b) => b.text);
-  assert.equal(textos.length, 2);
-  for (const t of textos) {
-    assert.ok(t.includes('relación abogado-cliente'), t);
-    assert.ok(!t.includes('–'), 'sin raya corta');
-  }
+  assert.equal(textos.length, 1);
+  assert.ok(textos[0].includes('relación abogado-cliente'), textos[0]);
+  assert.ok(!textos[0].includes('–'), 'sin raya corta');
 });
 
 test('supresión ARCO: el motivo no deja en la bitácora el nombre, el correo, el teléfono ni las personas relacionadas', async () => {
   await addAdmin();
   await addAdmin('equipo@example.com', undefined, 'equipo');
-  const a = await call('/api/contact', { method: 'POST', body: contact({ name: 'Juana Ficticia de la Prueba', email: 'juana@example.org', phone: '+52 55 1234 5678', relatedParties: 'Empresa Ficticia SA, Pedro Ficticio' }) });
+  const a = guardarMensaje({ name: 'Juana Ficticia de la Prueba', email: 'juana@example.org', phone: '+52 55 1234 5678', related_parties: 'Empresa Ficticia SA, Pedro Ficticio' });
   const ref = a.data.reference;
   const t = await adminLogin();
   const reason = 'Solicitud ARCO de JUANA FICTICIA (juana@example.org, tel. 55-1234-5678) del 21/12/2026, también sobre Pedro Ficticio y otra@example.net';
@@ -2355,8 +2580,12 @@ test('panel: un 401, 404 o 503 después de un envío que pudo llegar no lo borra
   });
   const ctx = makeCtx();
   const refs = [];
-  for (let i = 0; i < 3; i++) refs.push((await callCtx('/api/contact', { method: 'POST', body: contact({ email: `p${i}@example.org` }), headers: { 'cf-connecting-ip': `203.0.113.${80 + i}` } }, ctx)).data.reference);
-  await ctx.settle();
+  // De uno en uno: el cron empieza por el intento más viejo, y las tres entregas a la vez terminarían en cualquier orden.
+  for (let i = 0; i < 3; i++) {
+    refs.push(guardarMensaje({ email: `p${i}@example.org` }, ctx).data.reference);
+    await ctx.settle();
+    await new Promise((r) => setTimeout(r, 2));
+  }
   const [a, b, c] = refs;
   for (const ref of refs) assert.equal(panelRow('contact_messages', ref).panel_status, 'error:tiempo');
   assert.deepEqual([...creados.values()], [2, 2, 2]);
@@ -2382,7 +2611,7 @@ test('panel: un 401, 404 o 503 después de un envío que pudo llegar no lo borra
   assert.deepEqual([...creados.values()], [0, 0, 0], 'el Panel ya no tiene los datos');
   // Sin un intento anterior que pudiera llegar, un 503 se anota tal cual y la supresión no llama al Panel.
   modo = 'apagado';
-  const d = (await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'p9@example.org' }), headers: { 'cf-connecting-ip': '203.0.113.89' } }, ctx)).data.reference;
+  const d = guardarMensaje({ email: 'p9@example.org' }, ctx).data.reference;
   await ctx.settle();
   assert.equal(panelRow('contact_messages', d).panel_status, 'error:503');
   const s = await adm('/api/admin/item/suppress', cookie, { method: 'POST', body: { type: 'contact', ref: d, reason: 'Solicitud ARCO de cancelación' } });
@@ -2421,8 +2650,8 @@ test('bandeja: el titular vuelve a pedir la supresión al Panel después de quit
   let respuesta = () => Response.json({ status: 'suprimido', registros: 1, conservados: 1 });
   conectarPanel((url) => (url === PANEL_SUPRIMIR_URL ? respuesta() : Response.json({ status: 'creado' }, { status: 201 })));
   const ctx = makeCtx();
-  const ref = (await callCtx('/api/contact', { method: 'POST', body: contact() }, ctx)).data.reference;
-  const vigente = (await callCtx('/api/contact', { method: 'POST', body: contact({ email: 'otra@example.org' }) }, ctx)).data.reference;
+  const ref = guardarMensaje({}, ctx).data.reference;
+  const vigente = guardarMensaje({ email: 'otra@example.org' }, ctx).data.reference;
   await ctx.settle();
   const repedir = (cookie, r = ref, type = 'contact') => adm('/api/admin/item/panel-supresion', cookie, { method: 'POST', body: { type, ref: r } });
   assert.equal((await adm('/api/admin/item/suppress', t.cookie, { method: 'POST', body: { type: 'contact', ref, reason: 'Solicitud ARCO de cancelación' } })).data.panel.conservados, 1);
@@ -2458,11 +2687,6 @@ test('bandeja: el titular vuelve a pedir la supresión al Panel después de quit
 
 // ---------- Revisión de la tercera ronda integrada ----------
 const papelera = (ref) => `bórralo allá con el motivo «Bloqueo ${ref}»: en Ajustes › Papelera queda bloqueado 5 años, sólo lo ven las cuentas «Titular» y «Administrador», y ahí mismo dice desde qué día toca «Suprimir datos»`;
-const insertarBuzon = (ref, { status = 'respondido', panelStatus = null, updatedAt = '2025-11-02T00:00:00.000Z', createdAt = '2025-11-01T00:00:00.000Z' } = {}) => env.DB._db.prepare(
-  `INSERT INTO contact_messages (reference, created_at, updated_at, category, matter, name, email, phone, message,
-    related_parties, third_party_declared, privacy_accepted, source, ip_hash, status, panel_status)
-   VALUES (?, ?, ?, 'Consulta inicial', 'Fiscal', 'Persona Ficticia', 'persona@example.com', '', 'Mensaje ficticio de prueba.', '', 1, 1, 'Directo', '', ?, ?)`,
-).run(ref, createdAt, updatedAt, status, panelStatus);
 
 test('supresión ARCO: una cancelación que llega después de la supresión por plazo también se pide al Panel', async () => {
   await addAdmin();
@@ -2594,6 +2818,52 @@ test('bandeja: el resumen cuenta los folios abiertos que están en el Panel y ll
   assert.equal((await adm('/api/admin/summary', cookie)).data.revision, 3);
 });
 
+test('bandeja: abre en «Citas» y sólo enseña «Mensajes» si queda alguno guardado o se abre uno desde los pendientes', async () => {
+  const leer = (ruta) => readFileSync(new URL(ruta, import.meta.url), 'utf8');
+  const html = leer('../public/bandeja.html');
+  const pestanas = [...html.matchAll(/<button[^>]*data-tab="(\w+)"[^>]*>/g)].map((m) => [m[1], /aria-selected="true"/.test(m[0]), / hidden>/.test(m[0])]);
+  assert.deepEqual(pestanas, [['advisory', true, false], ['contact', false, true]]);
+  assert.match(html, /role="tabpanel" aria-labelledby="tab-advisory"/);
+  assert.doesNotMatch(html, /Buzón Jurídico/);
+  const js = leer('../public/assets/bandeja.js');
+  assert.match(js, /const state = \{ user: null, type: 'advisory',/);
+  // La regla de refresh() y el cambio de pestaña, tal como están en el archivo, sobre una página de mentira.
+  const regla = js.match(/\$\('\[data-tab="contact"\]'\)\.hidden = (type [^\n]+);\n/)[1];
+  const oculta = new Function('type', 'sum', `return ${regla};`);
+  const nodo = (id) => ({ id, hidden: false, attrs: {}, texto: '', setAttribute(k, v) { this.attrs[k] = v; }, replaceChildren(x) { this.texto = x?.text ?? ''; } });
+  const nodos = { '[data-tab="contact"]': nodo('tab-contact'), '[data-tab="advisory"]': nodo('tab-advisory'), '[data-list]': nodo('panel-list'), '[data-detail]': nodo(''), '[data-app-msg]': nodo('') };
+  nodos['[data-tab="contact"]'].hidden = true;
+  const state = { type: 'advisory', status: 'pending', current: 'CITA-X', detailSeq: 0 };
+  const cambios = js.slice(js.indexOf('  function markTab('), js.indexOf('  function fillStatusFilter('));
+  const salir = js.slice(js.indexOf('  function clearSession('), js.indexOf('  function showLogin('));
+  let listas = 0;
+  const otro = new Proxy({}, { get: (_, k) => (k === 'reset' || k === 'replaceChildren' || k === 'removeAttribute' ? () => {} : undefined), set: () => true });
+  nodos['[data-list]'].removeAttribute = () => {};
+  const { selectTab, clearSession } = new Function('$', 'el', 'document', 'state', 'fillStatusFilter', 'refresh', `${cambios}\n${salir}\nreturn { selectTab, clearSession };`)(
+    (s) => nodos[s] || otro, (_, attrs) => attrs, { querySelectorAll: (s) => (s === '[data-tab]' ? [nodos['[data-tab="contact"]'], nodos['[data-tab="advisory"]']] : []) },
+    state, () => {}, () => { listas++; });
+  selectTab('contact'); // «Abrir folio» de un mensaje
+  assert.equal(listas, 1, 'pide la lista de esa pestaña');
+  assert.deepEqual([state.type, state.status, state.current], ['contact', '', null]);
+  assert.equal(nodos['[data-tab="contact"]'].hidden, false);
+  assert.deepEqual(['contact', 'advisory'].map((t) => nodos[`[data-tab="${t}"]`].attrs['aria-selected']), ['true', 'false']);
+  assert.equal(nodos['[data-list]'].attrs['aria-labelledby'], 'tab-contact');
+  assert.equal(nodos['[data-detail]'].texto, 'Elige un mensaje para ver el detalle.');
+  clearSession(); // salir, o la sesión que termina
+  assert.equal(state.type, 'advisory');
+  assert.equal(nodos['[data-tab="contact"]'].hidden, true, 'quien entra después no ve «Mensajes» hasta saber si hay');
+  assert.deepEqual(['contact', 'advisory'].map((t) => nodos[`[data-tab="${t}"]`].attrs['aria-selected']), ['false', 'true']);
+  assert.equal(nodos['[data-list]'].attrs['aria-labelledby'], 'tab-advisory');
+  // Con lo que responde el servidor de verdad: sin mensajes, con uno cerrado y con la pestaña abierta.
+  await addAdmin();
+  const { cookie } = await adminLogin();
+  const resumen = async () => (await adm('/api/admin/summary', cookie)).data;
+  assert.equal(oculta('advisory', await resumen()), true, 'sin mensajes no se ve');
+  assert.equal(oculta('contact', await resumen()), false, 'la pestaña abierta no se esconde');
+  insertarBuzon('FOLIO-20251101-CERR', { status: 'archivado' });
+  assert.equal(oculta('advisory', await resumen()), false, 'un mensaje archivado también cuenta');
+});
+
 // Funciones de texto de la bandeja (public/assets/bandeja.js), sin navegador: las declaraciones puras van de STATUS a
 // api(), más manualLines. Se cortan por nombre, no por número de línea.
 const bandejaPura = () => {
@@ -2651,42 +2921,17 @@ test('bandeja (textos): «Pedir otra vez al Panel» advierte de la papelera y lo
 });
 
 // ---------- Auditoría de cumplimiento (25-dic-2026) ----------
-test('buzón: 80 caracteres en una consulta y 20 en los demás tipos de mensaje', async () => {
-  const breve = 'Quiero proponer una alianza con su firma.';
-  let r = await call('/api/contact', { method: 'POST', body: contact({ message: breve }) });
-  assert.equal(r.res.status, 400, 'una consulta necesita los hechos');
-  assert.match(r.data.message, /80 caracteres/);
-  r = await call('/api/contact', { method: 'POST', body: contact({ category: 'Alianza o asunto corporativo', message: breve }) });
-  assert.equal(r.res.status, 201);
-  r = await call('/api/contact', { method: 'POST', body: contact({ category: 'Sugerencia para la firma', message: 'Muy breve.' }) });
-  assert.equal(r.res.status, 400);
-  assert.match(r.data.message, /20 caracteres/);
-  const fila = env.DB._db.prepare('SELECT category, privacy_version FROM contact_messages').get();
-  assert.deepEqual({ ...fila }, { category: 'Alianza o asunto corporativo', privacy_version: AVISO_VERSION });
-});
-
-test('agenda: guarda la versión del Aviso aceptada y el acuse promete correo o WhatsApp', async () => {
-  const r = await call('/api/advisory', { method: 'POST', body: advisory() });
-  assert.equal(r.res.status, 201);
-  assert.equal(env.DB._db.prepare('SELECT privacy_version FROM advisory_requests').get().privacy_version, AVISO_VERSION);
-  const fuente = readFileSync(new URL('../src/worker.js', import.meta.url), 'utf8');
-  assert.match(fuente, /por este correo o por WhatsApp/);
-});
-
 test('aviso: la versión que se guarda es la publicada en /aviso-de-privacidad', () => {
   const aviso = readFileSync(new URL('../public/aviso-de-privacidad.html', import.meta.url), 'utf8');
   assert.match(aviso, new RegExp(`Versión ${AVISO_VERSION.replace('.', '\\.')} ·`));
 });
 
-test('turnstile: con la clave pública publicada y sin secreto, los formularios se rechazan y queda en registros', async (t) => {
+test('turnstile: con la clave pública publicada y sin secreto, la solicitud se rechaza y queda en registros', async (t) => {
   env.TURNSTILE_SITE_KEY = '0x4AAA';
   const errores = t.mock.method(console, 'error', () => {});
-  let r = await call('/api/contact', { method: 'POST', body: contact() });
-  assert.equal(r.res.status, 503);
-  r = await call('/api/advisory', { method: 'POST', body: advisory() });
+  const r = await call('/api/advisory', { method: 'POST', body: advisory() });
   assert.equal(r.res.status, 503);
   assert.ok(errores.mock.calls.some((c) => c.arguments[0] === 'turnstile_config'), 'el error queda en los registros (Issues)');
-  assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM contact_messages').get().n, 0);
   assert.equal(env.DB._db.prepare('SELECT COUNT(*) n FROM advisory_requests').get().n, 0);
 });
 
@@ -2702,9 +2947,9 @@ test('HEAD: la API pública y las páginas responden sin cuerpo', async () => {
   res = await head('/');
   assert.equal(res.status, 200);
   assert.equal(await res.text(), '');
-  res = await head('/api/contact');
-  assert.equal(res.status, 405);
-  assert.equal(res.headers.get('allow'), 'POST');
+  const put = await call('/api/advisory', { method: 'PUT', body: {} });
+  assert.equal(put.res.status, 405);
+  assert.equal(put.res.headers.get('allow'), 'GET, HEAD, POST');
 });
 
 test('redirecciones: http pasa a https y las URL duplicadas usan 301', async () => {
@@ -2760,7 +3005,7 @@ const bloqueados = () => env.DB._db.prepare('SELECT * FROM datos_bloqueados ORDE
 test('bloqueo: al suprimir, los datos se retiran del folio, quedan guardados aparte 5 años y ninguna ruta los devuelve', async () => {
   await addAdmin();
   const { cookie } = await adminLogin();
-  const { reference: ref } = (await call('/api/contact', { method: 'POST', body: contact() })).data;
+  const { reference: ref } = guardarMensaje().data;
   const antes = env.DB._db.prepare('SELECT * FROM contact_messages WHERE reference = ?').get(ref);
   await adm('/api/admin/item/note', cookie, { method: 'POST', body: { type: 'contact', ref, text: 'Nota con «comillas» y acentos.' } });
   assert.equal((await adm(`/api/admin/item?type=contact&ref=${ref}`, cookie)).data.bloqueo, null, 'un folio vigente no está bloqueado');

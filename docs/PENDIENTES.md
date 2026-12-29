@@ -1,87 +1,171 @@
 # Pendientes del sitio de MILLA
 
-Estado al 25-dic-2026. Lo que falta para operar con datos reales y quién lo hace. Se actualiza en cada cambio.
+Estado al 29-dic-2026. Aquí sólo está lo que falta y quién lo hace. Se actualiza en cada cambio.
 
-## Emi, antes de recibir consultas reales
+Los nombres entre «comillas» son los botones, tal como los da la ayuda oficial de cada servicio (consultada el 29-dic-2026) o
+la pantalla del propio sistema. Los de Cloudflare y ChatGPT están en inglés; si tu pantalla está en español, busca el que diga
+lo mismo.
 
-1. **Domicilio para recibir notificaciones.** El aviso de privacidad debe decir la identidad y el domicilio del
-   responsable (art. 15, fracción I, LFPDPPP). Omitirlo es infracción (art. 58, fracción V), con multa de 100 a
-   160,000 UMA (art. 59, fracción II). Basta un domicilio donde se reciban notificaciones; no tiene que ser una
-   oficina abierta al público. Hoy el Aviso dice que se publicará en cuanto quede habilitado. Cuando lo des, va en cuatro
-   lugares y en el mismo commit: el Aviso (sección 01), el aviso simplificado del Buzón (`public/index.html`), el de la
-   agenda (`public/assets/app.js`) y los Términos (sección de contacto).
-2. **Prueba desde tu teléfono.** Un mensaje del Buzón y una cita, con tu correo real y un texto que empiece con
-   «PRUEBA». Comprueba la verificación de Cloudflare en un navegador de verdad, que un agente no puede pasar. Después,
-   suprímelos desde la bandeja.
-3. **Bandeja.** Volver a entrar a `/bandeja`, cambiar la contraseña si lo pide y borrar los correos con los accesos
-   iniciales una vez cambiada.
-4. **Permitir las notificaciones de Claude en tu teléfono.** Con ellas te llega el aviso de la bandeja, dos veces por día
-   hábil (`docs/OPERACION.md` › «Quién y cuándo»). Si va a atender otra persona, dilo ahí.
-5. **Leer el Aviso 4.5 y los Términos 1.4**, publicados el 25 de diciembre de 2026. El Aviso dice ahora que los datos cancelados quedan
-   bloqueados 5 años antes de borrarse (`docs/CLOUDFLARE.md` › «Bloqueo antes de borrar»).
+## Emi, antes de recibir a la primera persona
 
-## Emi, cuando pueda
+### 1. Dile a Claude estos datos, en un solo mensaje
 
-- **El Box se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de cuando no había consultas
-  reales, y las copias locales de los secretos, que en Cloudflare siguen cargados. Para el sitio y el Panel de MILLA no hace
-  falta rescatarlo; revisa si guardas ahí algo de otros proyectos.
-- **Publicar con cada push (opcional):** conectar los dos Workers con GitHub (`docs/CLOUDFLARE.md`). Ya no hace falta para
-  publicar.
-- **Datos de la firma para el sitio:** institución que expidió cada título (el art. 42 de la Ley de Profesiones obliga
-  a decirla al anunciarse), cédulas, colegio o barra al que pertenecen, y fotos del equipo. Sin estos datos el sitio no
-  los inventa.
-- **Figura de la firma.** El sitio dice «Socio Director» y el correo es `socios@`. Si no hay una sociedad constituida,
-  conviene decir quién responde ante el cliente; el Aviso y los Términos ya dicen que es Yohualli Emiliano García Milla.
-- **¿La atención es sólo digital?** El sitio ya no lo afirma en el Aviso ni en los Términos. Si es así, se dice.
-- **Servicios laborales:** qué asuntos lleva de verdad la firma en esa materia, para describirlos con precisión. Sobre
-  todo, si atiende también a trabajadores: hoy el sitio habla sólo a la empresa.
-- **Dos nombres de servicio que suenan a plantilla.** Son de la versión original. Los textos de Áreas y de Diferenciadores
-  ya se reescribieron el 25 de diciembre, como pediste; faltan estos nombres, que son tuyos. Propuesta:
-  - «Compliance y auditorías jurídicas» → «Revisión de cumplimiento legal».
-  - «Holding y continuidad empresarial» → «Control entre varias empresas y sucesión».
-- **Copia de respaldo fuera de Cloudflare:** opcional mientras no haya consultas reales. Necesita una llave tuya y un plazo
-  para destruirla (`docs/CLOUDFLARE.md` › «Respaldo y recuperación»). Propuesta: una copia semanal y una llave por trimestre.
-- **Correo automático (Resend):** dar de alta `avisos.millabogados.com` en Resend y sus registros en IONOS; después
-  Claude configura el remitente y publica (`docs/CLOUDFLARE.md` › «Correo (Resend)»).
-- **Dominio:** comprar `millabogados.mx`; después se conecta con los pasos de `docs/CLOUDFLARE.md`, incluidos `www`,
-  la redirección de `millabogados.com` sin tocar el correo y la baja del sitio de ChatGPT Sites.
-- **`contacto@millabogados.mx`:** decidir si reemplaza a `socios@millabogados.com` como correo público. Necesita el
-  dominio y un buzón contratado, con sus registros de correo en «DNS only». Al cambiarlo, Claude lo actualiza en las
-  páginas (enlaces y datos estructurados), el Aviso (versión nueva), los Términos, `public/assets/app.js`,
-  `src/worker.js` y `MAIL_TO` y `MAIL_REPLY_TO` de `wrangler.jsonc`, todo en el mismo commit. El correo viejo se
-  conserva: ya está en avisos aceptados.
-- **Avisos de errores:** crear la automatización de Workers Issues con un destino tuyo; mientras tanto, revisar Issues a diario.
-- **Panel de MILLA:** cambiar la contraseña inicial y activar el segundo factor de la cuenta titular.
-- **Rama del Panel.** La entrada del sitio vive en la rama `claude/intake-sitio-milla` del Panel, no en `main`. Decidir
-  si se integra: mientras no, publicar `panel-milla` desde `main` cortaría la conexión con el sitio.
-- **Propuesta en Claude Design:** las mejoras se propusieron por escrito y numeradas. Decidir si basta.
-- **Cloudflare:** revisar el aviso de facturación de la cuenta.
+- **Un domicilio donde recibas notificaciones.** No tiene que ser una oficina abierta al público. La ley pide que el Aviso de
+  Privacidad diga quién es el responsable de los datos y dónde está (art. 15, fracción I, de la LFPDPPP). Omitirlo es
+  infracción (art. 58, fracción V), con multa de 100 a 160,000 UMA (art. 59, fracción II). Es el dato que le falta al
+  Aviso, y sin eso no conviene recibir datos de personas reales.
+- **Tu número de cédula y la universidad que expidió tu título.**
+- **La universidad que expidió el título de Erika.** Su cédula ya está en el sitio.
+- **Si dan citas el 30 y el 31 de diciembre.** El sitio los ofrece como días normales porque no son de descanso obligatorio.
+  Lo mismo con cualquier otro día en que la firma cierre.
+
+Lo de la universidad y la cédula lo piden las leyes de profesiones cuando un abogado se anuncia. En la Ciudad de México hay que
+decir la institución (art. 42 de la Ley Reglamentaria del Artículo 5o. Constitucional) y en el Estado de México, la
+institución y el número de cédula (art. 3.36 del Código Administrativo). Hoy el sitio te presenta como «Licenciado en Derecho»
+sin esos datos. Si todavía no tienes la cédula, dilo así y Claude cambia ese texto.
+
+Con el domicilio, Claude cambia tres lugares en el mismo commit: el Aviso (sección 01, con versión nueva), el aviso
+simplificado de la agenda (`public/assets/app.js`) y los Términos (sección 06).
+
+### 2. Esconde el sitio viejo de millabogados.com
+
+Sigue en línea, Google lo puede mostrar y tus perfiles de Instagram y LinkedIn mandan ahí. Tiene el formulario de contacto que
+pediste quitar, y lo que alguien escriba en él no llega a tu bandeja nueva.
+
+1. Entra a ChatGPT con la cuenta con la que lo hiciste y abre «Sites» en la barra lateral.
+2. Abre el sitio de MILLA y toca «Share».
+3. En «Link access» elige «Just me». Si no aparece, elige «Only those invited» y no invites a nadie. Toca «Save».
+4. Abre `millabogados.com` en una ventana privada y comprueba que ya no se ve.
+
+**No uses «Delete site» todavía.** Borrarlo no se puede deshacer y ahí pueden estar los mensajes que llegaron por su
+formulario. Pídele a ChatGPT que te los muestre antes. Tu correo `socios@millabogados.com` no cambia con esto.
+
+Mientras no compres el dominio nuevo, quien entre a `millabogados.com` no verá un sitio. Si prefieres dejarlo visible hasta
+entonces, compra el dominio cuanto antes y haz los pasos 3 y 4 seguidos.
+
+### 3. Compra millabogados.mx en Cloudflare
+
+Al comprarlo ahí ya queda en tu cuenta y no hay que mover nada entre servicios.
+
+1. Entra a `dash.cloudflare.com` y abre la página «Register domains».
+2. Escribe `millabogados.mx` y toca «Search». Si no aparece en la lista, no está disponible: avísale a Claude antes de elegir otro.
+3. Toca «Purchase». En «Payment option» elige cuántos años. El precio sale ahí, antes de pagar.
+4. Escribe tus datos de contacto **sin acentos y sin ñ**, porque el formulario no los acepta. Usa un correo que revises. El
+   registro puede mostrar esos datos al público; Cloudflare los oculta sólo cuando el registro del `.mx` lo permite.
+5. Revisa que la renovación automática te convenga. Viene encendida.
+6. Elige con qué pagas y toca «Complete purchase». El pago no se devuelve.
+7. Abre el correo de verificación que te llega y confirma. Si no lo haces, suspenden el dominio.
+
+### 4. Conecta el dominio al sitio
+
+1. En Cloudflare abre «Workers & Pages» y elige `millabogados`.
+2. Entra a «Settings» › «Domains & Routes» › «Add» › «Custom Domain».
+3. Escribe `millabogados.mx` y toca «Add Custom Domain».
+4. Repite los pasos 2 y 3 con `www.millabogados.mx`.
+5. Avísale a Claude. Él agrega el dominio a la verificación de Cloudflare, comprueba el sitio y revisa que Google ya pueda
+   encontrarlo.
+6. Cambia el enlace de tu perfil de Instagram y de la página de LinkedIn a `https://millabogados.mx`.
+
+### 5. Pide una cita de prueba desde tu teléfono
+
+Cloudflare comprueba que quien pide la cita es una persona, y un agente no puede pasar esa comprobación. Hazlo
+cuando Claude te diga que ya publicó esta versión; no necesitas el dominio.
+
+1. Abre `https://millabogados.milla-abogados.workers.dev` en tu iPhone.
+2. Toca «Agendar asesoría».
+3. Elige un tema, un día y una hora.
+4. Escribe tu nombre y tu correo real. En lo que cuentas del asunto, empieza con la palabra «PRUEBA».
+5. Marca la casilla, espera la verificación y toca «Pedir la cita».
+6. Pásale a Claude el folio que aparece y dile si algo se vio mal o se atoró.
+7. Entra a `/bandeja`. Si te pide cambiar la contraseña, es el paso 6. Abre ese folio y luego «Derechos ARCO: suprimir datos de
+   este folio», escribe «Prueba» como motivo y toca «Suprimir datos personales». El horario queda libre.
+
+### 6. Cambia las contraseñas
+
+- **Bandeja del sitio.** Entra a `/bandeja` › «Mi cuenta» › «Cambiar contraseña», escribe la nueva y toca «Guardar
+  contraseña».
+- **Panel de MILLA.** Entra a «Ajustes» › «Seguridad de la cuenta». Escribe la actual y la nueva y toca «Cambiar contraseña».
+  Después escribe otra vez la contraseña actual, toca «Preparar segundo factor», agrega la clave a tu app de códigos, guarda
+  los códigos de respaldo fuera del Panel, escribe el primer código y toca «Confirmar activación».
+- Borra los correos donde te llegaron las contraseñas iniciales.
+
+### 7. Asegura el aviso en tu teléfono
+
+El sitio todavía no manda correos. El aviso de citas nuevas te llega por la app de Claude, de lunes a viernes a las 7:13 y a
+las 16:13. En los ajustes de tu teléfono, permite las notificaciones de Claude. Aunque no llegue nada, la bandeja se revisa dos
+veces por día hábil (`docs/OPERACION.md`). Si va a atender otra persona, díselo a Claude.
+
+### 8. Lee el Aviso 4.6 y los Términos 1.5
+
+Eres el responsable de los datos y el abogado que los firma. Fíjate sobre todo en la sección 06 del Aviso, que ahora dice cuánto
+dura el bloqueo cuando hubo contrato: diez años por regla general con el código civil de la Ciudad de México y cinco con el del
+Estado de México. Falta que decidas dos cosas:
+
+- Si el contrato de servicios de la firma va a decir siempre qué código civil lo rige. De eso depende el plazo.
+- Si el Aviso debe mencionar también los 72 meses del artículo 10 de la LFPDPPP, que manda eliminar en ese plazo los datos sobre
+  el incumplimiento de un contrato.
+
+## Emi, cuando puedas
+
+- **Que millabogados.com lleve al sitio nuevo.** Va después de conectar `millabogados.mx`, porque toca el dominio de tu correo.
+  1. En Cloudflare abre «Domains», toca «Onboard a domain», escribe `millabogados.com` y elige el plan Free. Cloudflare te da
+     los nombres de dos servidores.
+  2. **Detente ahí y avísale a Claude.** Él copia y coteja los registros de tu correo. Si falta alguno,
+     `socios@millabogados.com` deja de recibir. La llave de Cloudflare que usa hoy no alcanza para dominios, así que antes te va a
+     decir qué permiso agregarle y dónde.
+  3. Cuando te diga, entra a IONOS, elige el dominio y abre la pestaña «Servidores DNS».
+  4. Toca «Usar servidores DNS personalizados», pega los dos nombres y toca «Guardar». Puede tardar hasta 48 horas. Si algo
+     sale mal, se regresa con «Restablecer la configuración».
+  5. Claude pone la redirección y prueba contigo que el correo entra y sale.
+- **Lo laboral.** Di si la firma atiende también a trabajadores. Hoy el sitio le habla a la empresa, y en la agenda el tema se
+  llama «Trabajo, contratos o negocios».
+- **Figura de la firma.** El sitio dice «Socio Director» y el correo es `socios@`. Si no hay una sociedad constituida, conviene
+  decir quién responde ante el cliente; el Aviso y los Términos ya dicen que es Yohualli Emiliano García Milla.
+- **¿La atención es sólo digital?** El sitio no lo afirma. Si es así, se dice.
+- **Fotos del equipo** y el colegio o la barra a la que pertenecen, si los hay.
+- **El correo público.** Decide si `contacto@millabogados.mx` reemplaza a `socios@millabogados.com`. Necesita el dominio y una
+  cuenta de correo contratada, con sus registros en «DNS only». Claude lo cambia en las páginas (enlaces y datos
+  estructurados), el Aviso (versión nueva), los Términos, `public/assets/app.js`, `src/worker.js` y `MAIL_TO` y
+  `MAIL_REPLY_TO` de `wrangler.jsonc`, todo en el mismo commit. El correo viejo se conserva, porque está en avisos ya
+  aceptados.
+- **El Box se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de cuando no había citas reales, y
+  las copias locales de los secretos, que en Cloudflare siguen cargados. El sitio y el Panel de MILLA no lo necesitan. Revisa
+  si guardas ahí algo de otros proyectos.
+- **Copia de respaldo fuera de Cloudflare.** Es opcional mientras no haya citas reales. Necesita una llave tuya y un plazo para
+  destruirla (`docs/CLOUDFLARE.md` › «Respaldo y recuperación»). La propuesta es una copia semanal y una llave por trimestre.
+- **Avisos de errores.** Crear la automatización de Workers Issues con un destino tuyo (`docs/CLOUDFLARE.md` › «Avisos de
+  errores»). Mientras tanto se revisa Issues a diario.
+- **Rama del Panel.** La entrada del sitio vive en la rama `claude/intake-sitio-milla` del Panel, no en `main`. Decide si se
+  integra. Mientras no, publicar `panel-milla` desde `main` cortaría la conexión con el sitio.
+- **Propuesta en Claude Design.** Las mejoras se propusieron por escrito y numeradas. Decide si basta.
+- **Cloudflare.** Revisa el aviso de facturación de la cuenta.
 
 ## Al final, por decisión de Emi
 
-- **Cal.com:** con la guía paso a paso de `docs/CALCOM.md`.
+- **Cal.com**, con la guía paso a paso de `docs/CALCOM.md`.
 - **Precio, garantía y casos reales (punto E).** Antes de publicarlos, una advertencia: el Código de Ética de la
   Barra Mexicana, Colegio de Abogados, prohíbe a sus integrantes referirse a tarifas o formas de pago de los
   honorarios (art. 31.10), ofrecer facilidades de pago (art. 33.6), asegurar resultados favorables (art. 31.3) e
   informar la identidad de sus clientes sin su autorización (art. 33.8), además de revelar lo cubierto por el secreto
   profesional (art. 31.1). Obliga a quienes integran el Colegio o aceptan su Junta de Honor (art. 34). Aunque nadie
   de la firma lo integre, el art. 42 de la Ley de Profesiones sujeta la publicidad a la ética del colegio respectivo.
-  Por eso la propuesta es: el costo de la primera consulta se dice por correo antes de confirmar la cita, no en la
-  página; ninguna garantía de resultado; y casos sólo anonimizados y con autorización escrita del cliente.
+  Por eso la propuesta es que el costo de la asesoría se diga por escrito antes de confirmar la cita, no en la página;
+  que no haya garantía de resultado, y que los casos vayan anonimizados y con autorización escrita del cliente.
 
 ## Claude, cuando se pueda
 
-- **Al publicar:** marcador de Time Travel, migraciones si falta alguna, `panel-milla` y después el sitio, con los comandos
-  para la nube (`docs/CLOUDFLARE.md`). **No publicar los commits b8ee94e ni 5fd78e4: no arrancan.**
-- **Prueba de Workers Issues:** provocar un error con datos ficticios y anotar qué guarda la
-  ocurrencia, en especial si guarda la IP (`docs/CLOUDFLARE.md` › «Privacidad de Issues y de los registros»).
-- **Correo:** poner `MAIL_FROM` en cuanto Resend verifique el dominio de envío y, en el mismo cambio, que la supresión de
-  un folio con correos enviados recuerde que Resend borra su copia a los 30 días y que, si hace falta antes, se pide a su
-  soporte con el identificador del correo (`correosPendientes`, `src/admin.js`), con su prueba.
+- **Al publicar:** marcador de Time Travel, migraciones si falta alguna, `panel-milla` si cambió y después el sitio, con los
+  comandos para la nube (`docs/CLOUDFLARE.md`). Antes, contar otra vez los mensajes guardados en la base; el 29-dic-2026 eran 0.
+  **No publicar los commits b8ee94e ni 5fd78e4: no arrancan.**
+- **Dominio:** cuando `millabogados.mx` esté conectado, agregarlo al widget de Turnstile, comprobar el sitio y seguir los
+  pasos de `docs/CLOUDFLARE.md`.
+- **Correo automático:** cuando exista el dominio, activar un solo proveedor. Hay dos caminos: Cloudflare Email Service, que
+  está en beta y pide el dominio en Cloudflare y el plan Workers de pago, o Resend (`docs/CLOUDFLARE.md` › «Correo automático»). En el
+  mismo cambio va el Aviso con el proveedor que quede. Si es Resend, la supresión de un folio con correos enviados debe
+  recordar que Resend borra su copia a los 30 días (`correosPendientes`, `src/admin.js`), con su prueba.
 - **Cal.com:** poner `CAL_EVENT_ERIKA` y `CAL_EVENT_SOCIOS` en cuanto Emi termine los pasos de `docs/CALCOM.md`.
-- **Dominio:** cuando `millabogados.mx` exista, agregarlo al widget de Turnstile y seguir los pasos de `docs/CLOUDFLARE.md`.
+- **Prueba de Workers Issues:** provocar un error con datos ficticios y anotar qué guarda la ocurrencia, en especial si guarda
+  la IP (`docs/CLOUDFLARE.md` › «Privacidad de Issues y de los registros»).
 - **Conservación en el Panel:** la columna `panel_conservados` necesita una migración nueva.
-
-## Fuera del sitio
-
-- Si el Box recibe una llave nueva de solo lectura para GitHub (hoy el sitio se trae por HTTPS porque el repositorio es público).
+- **Fuera del sitio:** si se vuelve a usar el Box, decidir si recibe una llave nueva de solo lectura para GitHub. Hoy el sitio
+  se trae por HTTPS porque el repositorio es público.

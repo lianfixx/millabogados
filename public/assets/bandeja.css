@@ -15,11 +15,11 @@ body{margin:0;background:var(--ivory);color:var(--navy);font:15px/1.55 Manrope,A
 .who{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--navy-soft)}
 button,input,select,textarea{font:inherit;color:inherit}
 .link{background:none;border:0;padding:4px 0;color:var(--gold-dark);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.primary,.secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--navy);cursor:pointer;text-decoration:none;font-weight:600;font-size:14px}
+.primary,.secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--navy);border-radius:12px;cursor:pointer;text-decoration:none;font-weight:600;font-size:14px}
 .primary{background:var(--navy);color:#fff}.primary:hover{background:#2c3a4b}
 .secondary{background:transparent;color:var(--navy)}.secondary:hover{background:#efe8da}
 .primary:disabled,.secondary:disabled{opacity:.5;cursor:wait}
-input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--border);background:#fff;border-radius:0}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--border);background:#fff;border-radius:12px}
 label{display:block;margin:14px 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--navy-soft)}
 .msg{min-height:1.5em;margin:12px 0 0;font-size:14px}.msg.err{color:var(--err)}.msg.ok{color:var(--ok)}
 .login{max-width:420px;margin:9vh auto;padding:0 20px}
@@ -29,34 +29,34 @@ label{display:block;margin:14px 0 6px;font-size:12px;font-weight:600;letter-spac
 .tabs{display:flex;gap:6px;border-bottom:1px solid var(--border)}
 .tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--navy-soft)}
 .tabs button[aria-selected=true]{color:var(--navy);border-color:var(--gold-dark)}
-.tabs b{display:inline-block;min-width:22px;margin-left:6px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--navy);font-size:12px;text-align:center}
+.tabs b{display:inline-block;min-width:22px;margin-left:6px;padding:0 6px;border-radius:6px;background:var(--gold);color:var(--navy);font-size:12px;text-align:center}
 .tabs b:empty{display:none}
 .toolbar{display:grid;grid-template-columns:200px 1fr auto;gap:10px;margin:16px 0}
 .split{display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:18px;align-items:start}
-.list{border:1px solid var(--border);background:var(--warm);max-height:calc(100dvh - 220px);overflow:auto}
+.list{border:1px solid var(--border);border-radius:20px;background:var(--warm);max-height:calc(100dvh - 220px);overflow:auto}
 .item{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);padding:12px 14px;cursor:pointer}
 .item:hover,.item[aria-current=true]{background:#efe8da}
 .item .row{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--navy-soft)}
 .item strong{display:block;margin:3px 0;font-size:15px}
 .item p{margin:0;font-size:13px;color:var(--navy-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.badge{display:inline-block;padding:1px 8px;border:1px solid currentColor;font-size:11px;font-weight:600;white-space:nowrap}
+.badge{display:inline-block;padding:1px 8px;border:1px solid currentColor;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap}
 .s-nuevo,.s-pending{color:var(--warn)}.s-respondido,.s-confirmed,.s-completed{color:var(--ok)}.s-spam,.s-rejected,.s-cancelled,.s-no_show,.s-archivado{color:#55595f}.s-en_revision{color:#74511a}
-.detail{border:1px solid var(--border);background:#fff;padding:22px clamp(16px,3vw,32px);min-height:300px}
+.detail{border:1px solid var(--border);border-radius:20px;background:#fff;padding:22px clamp(16px,3vw,32px);min-height:300px}
 .detail h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:32px;line-height:1.1;margin:4px 0 6px}
 .detail dl{display:grid;grid-template-columns:170px 1fr;gap:6px 16px;margin:18px 0}
 .detail dt{font-size:12px;font-weight:600;color:var(--navy-soft)}.detail dd{margin:0;overflow-wrap:anywhere}
-.detail .body{white-space:pre-wrap;background:var(--warm);border:1px solid var(--border);padding:14px;margin:10px 0 18px;line-height:1.6}
+.detail .body{white-space:pre-wrap;background:var(--warm);border:1px solid var(--border);border-radius:12px;padding:14px;margin:10px 0 18px;line-height:1.6}
 .detail .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .detail .actions label{margin:0 0 6px}.detail .actions select{width:auto;min-width:200px}
 .detail h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:24px 0 8px;color:var(--navy-soft)}
 .notes li,.hist li{margin:0 0 8px;font-size:14px}.notes,.hist{padding-left:18px}
 .hist li{color:var(--navy-soft);font-size:13px}
 .empty{color:var(--navy-soft)}.pad{padding:16px}
-.danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--err);background:#fff;color:var(--err);cursor:pointer;font-weight:600;font-size:14px;margin-top:12px}.danger:hover{background:#fbeceb}
-.privacy-box{margin-top:24px;border:1px solid var(--border);padding:10px 14px;background:var(--warm)}.privacy-box summary{cursor:pointer;font-weight:600;font-size:14px}
+.danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--err);border-radius:12px;background:#fff;color:var(--err);cursor:pointer;font-weight:600;font-size:14px;margin-top:12px}.danger:hover{background:#fbeceb}
+.privacy-box{margin-top:24px;border:1px solid var(--border);border-radius:12px;padding:10px 14px;background:var(--warm)}.privacy-box summary{cursor:pointer;font-weight:600;font-size:14px}
 .turnstile-field{margin-top:16px;min-height:65px}
 .detail:focus{outline:none}
-dialog.account{max-width:520px;width:calc(100% - 32px);border:1px solid var(--border);padding:22px 26px 28px;background:var(--warm)}
+dialog.account{max-width:520px;width:calc(100% - 32px);border:1px solid var(--border);border-radius:20px;padding:22px 26px 28px;background:var(--warm)}
 dialog::backdrop{background:#1f2a3780}
 .close-row{display:flex;justify-content:flex-end;margin:0}
 dialog h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;font-size:30px;margin:0}
@@ -69,7 +69,7 @@ dialog .primary,dialog .secondary{margin-top:16px}
 @media (pointer:coarse){input,select,textarea{font-size:16px}}
 .brand picture,.brand img{display:block}
 /* Cambio obligatorio de la contraseña inicial: «Mi cuenta» se abre sola, sin «Cerrar» ni cuentas del equipo. */
-.force-note{margin:14px 0 0;padding:10px 12px;border:1px solid var(--border);border-left:3px solid var(--warn);background:#fff;font-size:14px;font-weight:600}
+.force-note{margin:14px 0 0;padding:10px 12px;border:1px solid var(--warn);border-radius:12px;background:#fff;font-size:14px;font-weight:600}
 .force-exit{margin-top:18px}
 /* Avisos discretos: entrega al Panel de MILLA (resumen) y lista recortada a 500. */
 .panel-note{margin:0 0 12px;font-size:13px;color:var(--navy-soft)}
@@ -77,7 +77,7 @@ dialog .primary,dialog .secondary{margin-top:16px}
 /* Supresión en el Panel sin confirmar (lista) y tareas a mano tras suprimir (detalle y lista de tareas). */
 .item .flag{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--warn)}
 .panel-note .link{font-size:13px}
-.manual-box{margin:0 0 18px;padding:10px 14px;border:1px solid var(--border);border-left:3px solid var(--warn);background:var(--warm)}
+.manual-box{margin:0 0 18px;padding:10px 14px;border:1px solid var(--warn);border-radius:12px;background:var(--warm)}
 .manual-box h3{margin:4px 0 8px}.manual-box ul,.manual ul{margin:0 0 8px;padding-left:18px;font-size:14px}.manual-box li,.manual ul li{margin:0 0 6px}
 .manual-box .secondary{margin-top:4px}
 .repedir{margin:0 0 18px}.repedir .empty{margin:0 0 8px}

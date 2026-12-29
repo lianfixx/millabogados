@@ -1,5 +1,9 @@
 # Contexto de recuperación
 
+> Documento histórico. Describe la página que se recuperó el 30-nov-2026 y con la que empezó este repositorio, no el sitio de hoy.
+> Para trabajar, lee `CLAUDE_GUIDE.md` y `docs/CLOUDFLARE.md`. En el sitio vigente la agenda es el único formulario; el de contacto
+> que traía aquella página se retiró el 29-dic-2026.
+
 ## Fuente suministrada
 
 Archivo HTML guardado desde la página pública de MILLA ABOGADOS. El documento contiene:
@@ -10,7 +14,7 @@ Archivo HTML guardado desde la página pública de MILLA ABOGADOS. El documento 
 - contenido de Firma, Servicios, Método, Equipo, Diferenciadores, Asesoría virtual y Contacto;
 - referencias a CSS, JavaScript, fuentes, logo, favicons y módulos compilados;
 - payloads de React Server Components/Vinext;
-- referencias al formulario Buzón Jurídico y al calendario.
+- referencias a un formulario de contacto y al calendario.
 
 ## Tecnologías inferidas del snapshot
 

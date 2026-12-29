@@ -287,7 +287,7 @@
   const quiet = (err) => err.message === SESSION_ENDED || err.message === MUST_CHANGE || err.name === 'AbortError';
   const needsChange = (s) => Boolean(s && (s.mustChange || (s.user && s.user.mustChange)));
 
-  const state = { user: null, type: 'contact', status: '', q: '', current: null, timer: null, listSeq: 0, listAbort: null, detailSeq: 0, vista: 0, fallo: 0, mustChange: false };
+  const state = { user: null, type: 'advisory', status: '', q: '', current: null, timer: null, listSeq: 0, listAbort: null, detailSeq: 0, vista: 0, fallo: 0, mustChange: false };
   const announce = (text) => { $('[data-announce]').textContent = text; };
 
   // ---------- Turnstile en el acceso ----------
@@ -375,7 +375,8 @@
     document.querySelectorAll('[data-account] .msg').forEach((m) => { m.className = 'msg'; m.textContent = ''; });
     $('[data-users-list]').replaceChildren();
     $('[data-list]').replaceChildren(); $('[data-list]').removeAttribute('aria-busy');
-    $('[data-detail]').replaceChildren(el('p', { class: 'empty', text: 'Elige un mensaje o una cita para ver el detalle.' }));
+    // La siguiente persona que entre en este equipo empieza en «Citas» y sin saber si hay mensajes guardados.
+    markTab('advisory'); $('[data-tab="contact"]').hidden = true;
     document.querySelectorAll('[data-count]').forEach((c) => { c.textContent = ''; });
     for (const sel of ['[data-panel-note]', '[data-manual-note]', '[data-revision-note]']) { const n = $(sel); n.hidden = true; n.replaceChildren(); }
     const am = $('[data-app-msg]'); am.hidden = true; am.textContent = '';
@@ -429,15 +430,22 @@
     fillStatusFilter(); refresh();
   }
 
-  // Cambia entre «Mensajes» y «Citas» (también desde «Abrir folio» en las tareas a mano).
-  function selectTab(type) {
+  // Deja marcada la pestaña de ese tipo y vacío el detalle. «Mensajes» sólo se ve si hay mensajes guardados del formulario
+  // que se retiró (lo decide refresh con el resumen) o si se abrió uno desde los pendientes.
+  function markTab(type) {
     const t = $(`[data-tab="${type}"]`);
-    state.type = type; state.status = ''; state.current = null; state.detailSeq++;
-    $('[data-app-msg]').hidden = true;
+    state.type = type; t.hidden = false;
     document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
     $('[data-list]').setAttribute('aria-labelledby', t.id);
+    $('[data-detail]').replaceChildren(el('p', { class: 'empty', text: type === 'contact' ? 'Elige un mensaje para ver el detalle.' : 'Elige una cita para ver el detalle.' }));
+  }
+
+  // Cambia entre «Citas» y «Mensajes» (también desde «Abrir folio» en las tareas a mano y en la revisión de lo conservado).
+  function selectTab(type) {
+    state.status = ''; state.current = null; state.detailSeq++;
+    $('[data-app-msg]').hidden = true;
+    markTab(type);
     $('[data-list]').replaceChildren(el('p', { class: 'empty pad', text: 'Cargando…' }));
-    $('[data-detail]').replaceChildren(el('p', { class: 'empty', text: 'Elige un mensaje o una cita para ver el detalle.' }));
     fillStatusFilter(); refresh();
   }
 
@@ -598,6 +606,7 @@
         api(`/api/admin/items?type=${type}&status=${encodeURIComponent(state.status)}&q=${encodeURIComponent(state.q)}`, { signal: ctrl.signal }),
       ]);
       if (seq !== state.listSeq || type !== state.type) return; // respuesta vieja: se descarta
+      $('[data-tab="contact"]').hidden = type !== 'contact' && !Object.values(sum.contact).some((n) => n > 0);
       $('[data-count="contact"]').textContent = sum.contact.nuevo || '';
       $('[data-count="advisory"]').textContent = sum.advisory.pending || '';
       renderPanelNote(sum.panel);

@@ -1,7 +1,8 @@
 // MILLA ABOGADOS · Worker de Cloudflare.
-// Sirve el sitio estático de ./public y atiende /api/*: Buzón Jurídico,
-// agenda de asesoría virtual (con Cal.com si está configurado) y configuración pública. Entrega cada folio
-// al Panel de MILLA por Service Binding (si están el binding PANEL y el secreto MILLA_INTAKE_SECRET).
+// Sirve el sitio estático de ./public y atiende /api/*: agenda de asesoría virtual (con Cal.com si está configurado),
+// configuración pública y bandeja privada. Entrega cada folio al Panel de MILLA por Service Binding (si están el binding
+// PANEL y el secreto MILLA_INTAKE_SECRET). El Buzón Jurídico se retiró: /api/contact responde 410, pero la tabla
+// contact_messages y todo lo que aquí dice «buzon» se conservan para los mensajes que ya estén guardados.
 // Variables y secretos: ver docs/CLOUDFLARE.md. Ningún secreto vive en el repositorio.
 
 import {
@@ -25,17 +26,20 @@ export const TOPICS = {
   socios: ['Alianzas estratégicas', 'Alta Dirección y gobierno', 'Desarrollo corporativo', 'Expansión y crecimiento', 'Vinculación empresarial e institucional', 'Proyecto conjunto / Por definir'],
   ambos: ['Estrategia jurídica y directiva', 'Estructuración de proyecto empresarial', 'Prevención integral de riesgos', 'Alianza profesional', 'Otra / Por identificar'],
 };
-export const CATEGORIES = ['Consulta inicial', 'Sugerencia para la firma', 'Seguimiento de atención', 'Alianza o asunto corporativo'];
-export const MATTERS = ['Corporativo', 'Civil y Familiar', 'Laboral y Mercantil', 'Fiscal', 'Amparo', 'Otra / Por identificar'];
 
 const MAX_BODY = 32 * 1024;
 const RATE_LIMIT_PER_HOUR = 5;
 const BOOKING_WINDOW_DAYS = 29;
+// Hora de la Ciudad de México hasta la que una solicitud alcanza a verse para el siguiente día hábil (bookingWindow).
+const HORA_DE_CORTE = 16;
 // Citas vigentes (por confirmar o confirmadas, de hoy en adelante) que puede tener un mismo correo.
 const MAX_CITAS_VIGENTES = 2;
 
+// `code` (opcional) viaja en la respuesta para que la página sepa qué hacer sin leer el texto del error. Hoy hay dos y los
+// dos significan «vuelve al paso de la fecha»: 'slot_taken' (el horario se ocupó) y 'slot_invalid' (la fecha o la hora no
+// es válida, es día de descanso o quedó fuera de la ventana).
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
 // ---------- Utilidades ----------
@@ -49,14 +53,19 @@ const cleanText = (value, max) => {
   if (typeof value !== 'string') throw new HttpError(400, 'Formato de datos inválido.');
   // Sin caracteres de control (salvo saltos de línea y tabuladores en textos largos).
   const text = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
-  if (text.length > max) throw new HttpError(400, 'Uno de los campos excede la longitud permitida.');
+  if (text.length > max) throw new HttpError(400, 'Uno de los campos es demasiado largo.');
   return text;
 };
 const oneLine = (value, max) => cleanText(value, max).replace(/\s+/g, ' ');
 
-// '2026-12-28' → 'lunes, 28 de diciembre de 2026'.
+// '2026-12-28' → 'lunes 28 de diciembre de 2026'.
 const fechaLarga = (isoDate) => new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-  .format(new Date(`${isoDate}T12:00:00Z`));
+  .format(new Date(`${isoDate}T12:00:00Z`)).replace(',', '');
+// '13:00' → '1 p. m.'. Sólo para el texto que lee una persona: en la base y entre sistemas la hora sigue como HH:MM.
+const horaTexto = (time) => {
+  const [h, m] = time.split(':');
+  return `${Number(h) % 12 || 12}${m === '00' ? '' : `:${m}`} ${Number(h) < 12 ? 'a' : 'p'}. m.`;
+};
 
 const EMAIL_RE = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]{2,}$/;
 const PHONE_RE = /^[+()\d\s.-]{7,40}$/;
@@ -71,7 +80,12 @@ const addDays = (isoDate, days) => {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
-const isIsoDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
+// Una fecha que no existe («2026-13-45») no lanza error: no es una fecha.
+const isIsoDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
 const isWeekday = (isoDate) => { const day = new Date(`${isoDate}T12:00:00Z`).getUTCDay(); return day !== 0 && day !== 6; };
 
 // Días de descanso obligatorio del artículo 74 de la Ley Federal del Trabajo (texto vigente; la fracción VII se
@@ -109,9 +123,17 @@ export function closedDaysBetween(start, end) {
   }
   return out;
 }
+const isBusinessDay = (isoDate) => isWeekday(isoDate) && !isClosedDay(isoDate);
+const nextBusinessDay = (isoDate) => { let d = addDays(isoDate, 1); while (!isBusinessDay(d)) d = addDays(d, 1); return d; };
+const mxHour = (now) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(now));
+// Fechas que se ofrecen. Quien pide en día hábil antes de las 16:00 puede elegir desde el siguiente día hábil; quien pide
+// más tarde, en fin de semana o en día de descanso, desde el segundo. Así la firma alcanza a ver la solicitud y a
+// confirmarla antes de la cita. La usan igual la consulta de horarios (GET) y el registro (POST).
 export const bookingWindow = (now = new Date()) => {
   const today = mxToday(now);
-  return { min: addDays(today, 1), max: addDays(today, BOOKING_WINDOW_DAYS) };
+  const next = nextBusinessDay(today);
+  const aTiempo = isBusinessDay(today) && mxHour(now) < HORA_DE_CORTE;
+  return { min: aTiempo ? next : nextBusinessDay(next), max: addDays(today, BOOKING_WINDOW_DAYS) };
 };
 const slotToUtc = (date, time) => new Date(`${date}T${time}:00${MX_OFFSET}`).toISOString();
 
@@ -150,13 +172,13 @@ async function readJson(request) {
   if (!type.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Formato de envío no admitido.');
   // Rechaza por Content-Length y deja de leer al pasar el máximo aunque la cabecera falte (envío por partes).
   const text = await leerTexto(request, MAX_BODY);
-  if (text === null) throw new HttpError(413, 'El mensaje es demasiado extenso.');
+  if (text === null) throw new HttpError(413, 'El texto es demasiado largo.');
   try {
     const data = JSON.parse(text);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('shape');
     return data;
   } catch {
-    throw new HttpError(400, 'No fue posible leer la solicitud.');
+    throw new HttpError(400, 'No pudimos leer tu solicitud. Intenta de nuevo.');
   }
 }
 
@@ -218,8 +240,8 @@ export async function verifyTurnstile(env, token, request, expectedAction) {
   return { ok: true };
 }
 
-const TURNSTILE_FAILED = 'No fue posible validar la verificación de seguridad. Complétala de nuevo; tus datos permanecen guardados.';
-const TURNSTILE_DOWN = 'La verificación de seguridad no respondió. Intenta de nuevo en un momento; tus datos permanecen guardados.';
+const TURNSTILE_FAILED = 'No pudimos validar la verificación de seguridad. Complétala de nuevo. Lo que escribiste sigue aquí.';
+const TURNSTILE_DOWN = 'La verificación de seguridad no respondió. Intenta de nuevo en un momento. Lo que escribiste sigue aquí.';
 
 // Nombre del error que da Resend en su respuesta JSON ({"name":"validation_error","statusCode":403,"message":"…"}).
 // Sólo el nombre, y sólo si tiene la forma de un código: el mensaje puede repetir direcciones de correo.
@@ -328,7 +350,7 @@ async function calCreateBooking(env, recipient, row) {
 
 // ---------- Base de datos ----------
 const LIMITE_MSG = 'Recibimos varias solicitudes desde tu conexión. Intenta de nuevo en una hora o escríbenos por WhatsApp.';
-const CITAS_VIGENTES_MSG = 'Ya tienes dos solicitudes de cita vigentes con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp citando tu folio.';
+const CITAS_VIGENTES_MSG = 'Ya tienes dos citas pedidas con este correo. Para cambiar una o pedir otra, escríbenos por WhatsApp y danos tu folio.';
 const unaHoraAntes = () => new Date(Date.now() - 3600_000).toISOString();
 // Condición del límite por conexión para el INSERT: se comprueba en la misma sentencia que escribe (D1 ejecuta cada
 // sentencia de forma atómica), así una ráfaga simultánea no se lo salta. enforceRateLimit sólo adelanta el 429.
@@ -341,9 +363,9 @@ async function enforceRateLimit(env, table, hash) {
 }
 
 // Acuse al remitente: el nombre sólo se repite si parece un nombre (letras, espacios, punto, apóstrofo y guion), y se
-// envía como máximo uno cada 24 h a un mismo correo (buzón y agenda juntos). Así el acuse no sirve para mandar texto o
-// enlaces arbitrarios a terceros con el remitente de la firma.
-const NOMBRE_RE = /^[\p{L}\p{M} .'’-]{2,60}$/u;
+// envía como máximo uno cada 24 h a un mismo correo (cuentan también los mensajes guardados del buzón). Así el acuse no
+// sirve para mandar texto o enlaces arbitrarios a terceros con el remitente de la firma.
+const NOMBRE_RE = /^(?!.*\.[\p{L}\p{M}-]{2})[\p{L}\p{M} .'’-]{2,60}$/u;
 const saludo = (name) => (NOMBRE_RE.test(name) ? `Hola, ${name}:` : 'Hola:');
 // El acuse se reserva en el folio antes de enviarlo, con una sola sentencia condicionada (D1 ejecuta cada sentencia de
 // forma atómica): sólo se envía si ningún otro folio de ese correo en las últimas 24 h ya lo envió o lo tiene reservado.
@@ -398,7 +420,7 @@ export async function availability(env, recipient, start, end, now = new Date())
     }
   }
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    if (!isWeekday(d) || isClosedDay(d)) continue;
+    if (!isBusinessDay(d)) continue;
     const free = SLOTS.filter((t) => !taken.has(`${d} ${t}`) && (!cal || cal[d]?.has(t)));
     if (free.length) result[d] = free;
   }
@@ -418,13 +440,13 @@ async function insertWithReference(env, prefix, buildStatement) {
       throw err;
     }
   }
-  throw new HttpError(500, 'No fue posible generar el folio. Intenta de nuevo.');
+  throw new HttpError(500, 'No pudimos generar tu folio. Intenta de nuevo.');
 }
 
 // ---------- Entrega al Panel de MILLA ----------
-// Cada folio del buzón y de la agenda se envía al Panel (Worker «panel-milla») por un Service Binding, firmado con
-// HMAC-SHA256 y el secreto compartido MILLA_INTAKE_SECRET. D1 del sitio sigue siendo la fuente («outbox»): el
-// resultado queda en panel_status y el cron reintenta lo pendiente. Ver docs/CLOUDFLARE.md.
+// Cada folio de la agenda, y cada mensaje guardado del buzón, se envía al Panel (Worker «panel-milla») por un Service
+// Binding, firmado con HMAC-SHA256 y el secreto compartido MILLA_INTAKE_SECRET. D1 del sitio sigue siendo la fuente
+// («outbox»): el resultado queda en panel_status y el cron reintenta lo pendiente. Ver docs/CLOUDFLARE.md.
 const PANEL_URL = 'https://panel-milla.internal/api/intake';
 const PANEL_SUPRIMIR_URL = 'https://panel-milla.internal/api/intake/suprimir';
 const PANEL_ESTADO_URL = 'https://panel-milla.internal/api/intake/estado';
@@ -820,14 +842,14 @@ export async function reintentarPanel(env, limite = PANEL_BATCH) {
 // Canal por el que llegó la persona: sólo categorías fijas, nunca texto libre (ver Aviso de Privacidad, sección 02).
 const SOURCES = new Set(['Directo', 'Google', 'Instagram', 'LinkedIn', 'WhatsApp', 'TikTok', 'Referencia web', 'Otro']);
 function validateCommon(body) {
-  if (body.sitio || body.company) throw new HttpError(400, 'No fue posible registrar la solicitud.'); // campo trampa
+  if (body.sitio || body.company) throw new HttpError(400, 'No pudimos registrar tu solicitud.'); // campo trampa
   const name = oneLine(body.name, 120);
   const email = oneLine(body.email, 180).toLowerCase();
   const phone = oneLine(body.phone, 40);
   if (name.length < 2) throw new HttpError(400, 'Escribe tu nombre completo.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Escribe un correo válido para responderte.');
-  if (phone && !PHONE_RE.test(phone)) throw new HttpError(400, 'Revisa el teléfono: usa sólo números, espacios y el signo +.');
-  if (body.privacyAccepted !== true) throw new HttpError(400, 'Para continuar debes aceptar el Aviso de Privacidad.');
+  if (phone && !PHONE_RE.test(phone)) throw new HttpError(400, 'En el teléfono usa sólo números, espacios y el signo +.');
+  if (body.privacyAccepted !== true) throw new HttpError(400, 'Marca la casilla del Aviso de Privacidad para continuar.');
   return {
     name, email, phone,
     relatedParties: cleanText(body.relatedParties, 1500),
@@ -837,57 +859,9 @@ function validateCommon(body) {
 }
 
 // ---------- Rutas ----------
-async function handleContact(request, env, url, ctx) {
-  assertSameOrigin(request, url);
-  const body = await readJson(request);
-  const common = validateCommon(body);
-  const category = oneLine(body.category, 60);
-  if (!CATEGORIES.includes(category)) throw new HttpError(400, 'Elige el tipo de mensaje.');
-  const isConsultation = category === 'Consulta inicial';
-  const matter = isConsultation ? oneLine(body.matter, 60) : '';
-  if (isConsultation && !MATTERS.includes(matter)) throw new HttpError(400, 'Elige la materia del asunto.');
-  if (isConsultation && !common.thirdPartyDataDeclared) throw new HttpError(400, 'Confirma la declaración sobre datos de terceras personas.');
-  const message = cleanText(body.message, 7000);
-  if (isConsultation && message.length < 80) throw new HttpError(400, 'Describe los hechos con al menos 80 caracteres para poder revisarlos.');
-  if (!isConsultation && message.length < 20) throw new HttpError(400, 'Escribe un mensaje de al menos 20 caracteres.');
-
-  const ts = await verifyTurnstile(env, body.turnstileToken, request, 'contacto');
-  if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
-
-  const hash = await ipHash(request, env);
-  await enforceRateLimit(env, 'contact_messages', hash);
-  const createdAt = new Date().toISOString();
-  const reference = await insertWithReference(env, 'FOLIO', (ref) => env.DB.prepare(
-    `INSERT INTO contact_messages (reference, created_at, category, matter, name, email, phone, message, related_parties,
-      third_party_declared, privacy_accepted, privacy_version, source, ip_hash, status)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, ?14, ?11, ?12, 'nuevo'
-     WHERE ${dentroDelLimite('contact_messages', 12, 13)}`,
-  ).bind(ref, createdAt, category, matter, common.name, common.email, common.phone, message, common.relatedParties,
-    common.thirdPartyDataDeclared ? 1 : 0, common.source, hash, unaHoraAntes(), AVISO_VERSION));
-  if (!reference) throw new HttpError(429, LIMITE_MSG);
-  queuePanel(ctx, env, reference, 'buzon');
-
-  const firmText = [
-    `Folio: ${reference}`, `Tipo: ${category}`, matter ? `Materia: ${matter}` : null,
-    `Nombre: ${common.name}`, `Correo: ${common.email}`, common.phone ? `Teléfono: ${common.phone}` : null,
-    common.relatedParties ? `Personas o empresas relacionadas: ${common.relatedParties}` : null,
-    `Origen: ${common.source}`, '', message,
-  ].filter((x) => x !== null).join('\n');
-  const ackText = [
-    saludo(common.name), '',
-    `Recibimos tu mensaje en el Buzón Jurídico de MILLA ABOGADOS con el folio ${reference}.`,
-    'Te responderemos a este correo. Si necesitas agregar información, responde citando tu folio.', '',
-    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado-cliente.',
-    'No envíes contraseñas, identificaciones completas ni documentos sensibles por este medio.', '',
-    'MILLA ABOGADOS',
-  ].join('\n');
-  const [firm, ack] = await Promise.all([
-    sendEmail(env, { to: firmRecipients(env), subject: `Buzón Jurídico · ${category} · ${reference}`, text: firmText, replyTo: common.email }),
-    enviarAcuse(env, 'contact_messages', reference, common.email, `Recibimos tu mensaje · ${reference}`, ackText),
-  ]);
-  await env.DB.prepare('UPDATE contact_messages SET email_status = ?1 WHERE reference = ?2').bind(`firma:${firm};acuse:${ack}`, reference).run();
-  return json(201, { ok: true, reference, delivery: { email: ack } });
-}
+// El Buzón Jurídico ya no existe. La ruta contesta para quien tenga abierta una página vieja y para los robots que la
+// recuerden, sin leer el cuerpo ni llamar a Turnstile o a D1: por aquí no entra ningún dato.
+const BUZON_RETIRADO = 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a socios@millabogados.com.';
 
 async function handleAdvisoryGet(env, url) {
   const recipient = url.searchParams.get('recipient') || '';
@@ -907,37 +881,47 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const body = await readJson(request);
   const common = validateCommon(body);
   const recipient = oneLine(body.recipient, 20);
-  if (!Object.hasOwn(RECIPIENTS, recipient)) throw new HttpError(400, 'Elige con quién deseas la videollamada.');
+  if (!Object.hasOwn(RECIPIENTS, recipient)) throw new HttpError(400, 'Elige el tema de tu asunto.');
   const topic = oneLine(body.topic, 80);
-  if (!TOPICS[recipient].includes(topic)) throw new HttpError(400, 'Elige el tema de la conversación.');
+  if (!TOPICS[recipient].includes(topic)) throw new HttpError(400, 'Elige el tema de tu asunto.');
   const context = cleanText(body.context, 5000);
-  if (context.length < 20) throw new HttpError(400, 'Comparte una síntesis del asunto de al menos 20 caracteres.');
-  if (!common.thirdPartyDataDeclared) throw new HttpError(400, 'Confirma la declaración sobre datos de terceras personas.');
-  const requestedDate = String(body.requestedDate || '');
-  const requestedTime = String(body.requestedTime || '');
-  const win = bookingWindow();
-  if (!isIsoDate(requestedDate) || !SLOTS.includes(requestedTime) || !isWeekday(requestedDate)
-      || requestedDate < win.min || requestedDate > win.max) {
-    throw new HttpError(400, 'Selecciona una fecha y un horario disponibles.');
+  if (context.length < 20) throw new HttpError(400, 'Cuéntanos tu asunto en al menos 20 caracteres.');
+  if (!common.thirdPartyDataDeclared) throw new HttpError(400, 'Confirma que puedes compartir los datos de las otras personas que mencionas.');
+  const requestedDate = oneLine(body.requestedDate, 40);
+  const requestedTime = oneLine(body.requestedTime, 40);
+  // Un solo reloj para toda la solicitud: si las 16:00 o la medianoche pasan mientras se atiende, la fecha que ya se
+  // aceptó aquí no queda fuera de la ventana al comprobar abajo si el horario sigue libre.
+  const now = new Date();
+  const today = mxToday(now);
+  const win = bookingWindow(now);
+  const FECHA_INVALIDA = 'Elige una fecha y un horario disponibles.';
+  if (!isIsoDate(requestedDate) || !SLOTS.includes(requestedTime) || requestedDate <= today || requestedDate > win.max) {
+    throw new HttpError(400, FECHA_INVALIDA, 'slot_invalid');
   }
+  // Antes que win.min: en la víspera de un día de descanso, ese día también queda antes de la primera fecha.
   if (isClosedDay(requestedDate)) {
-    throw new HttpError(400, 'Ese día es de descanso obligatorio y no damos citas. Elige otra fecha; tus datos permanecen guardados.');
+    throw new HttpError(400, 'Ese día es de descanso obligatorio y no damos citas. Elige otra fecha. Lo que escribiste sigue aquí.', 'slot_invalid');
   }
+  if (!isWeekday(requestedDate) || requestedDate < win.min) throw new HttpError(400, FECHA_INVALIDA, 'slot_invalid');
 
   const ts = await verifyTurnstile(env, body.turnstileToken, request, 'cita');
   if (!ts.ok) throw new HttpError(ts.unavailable ? 503 : 403, ts.unavailable ? TURNSTILE_DOWN : TURNSTILE_FAILED);
 
   const hash = await ipHash(request, env);
   await enforceRateLimit(env, 'advisory_requests', hash);
-  const { availability: free, calendarUnavailable } = await availability(env, recipient, requestedDate, requestedDate);
-  if (!(free[requestedDate] || []).includes(requestedTime)) {
-    throw new HttpError(409, 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.');
-  }
+  const ocupado = () => new HttpError(409, 'Ese horario se acaba de ocupar. Elige otro. Lo que escribiste sigue aquí.', 'slot_taken');
+  // Si la respuesta de un envío anterior se perdió en el camino, reenviar lo mismo devuelve el folio ya guardado, no
+  // «se acaba de ocupar». Tiene que coincidir todo lo que la persona escribió.
+  const repetida = await env.DB.prepare(
+    `SELECT reference, email_status FROM advisory_requests WHERE email = ?1 AND recipient = ?2 AND topic = ?3 AND requested_date = ?4
+       AND requested_time = ?5 AND name = ?6 AND phone = ?7 AND context = ?8 AND status IN ('pending','confirmed') AND created_at > ?9`,
+  ).bind(common.email, recipient, topic, requestedDate, requestedTime, common.name, common.phone, context, unaHoraAntes()).first();
+  if (repetida) return json(200, { ok: true, reference: repetida.reference, delivery: { email: /acuse:sent/.test(repetida.email_status || '') ? 'sent' : 'omitido' } });
+  const { availability: free, calendarUnavailable } = await availability(env, recipient, requestedDate, requestedDate, now);
+  if (!(free[requestedDate] || []).includes(requestedTime)) throw ocupado();
 
   const createdAt = new Date().toISOString();
   const since = unaHoraAntes();
-  const today = mxToday();
-  const OCUPADO = 'Ese horario acaba de ocuparse. Elige otro; tus datos permanecen guardados.';
   let reference;
   try {
     reference = await insertWithReference(env, 'CITA', (ref) => env.DB.prepare(
@@ -955,7 +939,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     ).bind(ref, createdAt, recipient, topic, requestedDate, requestedTime, common.name, common.email, common.phone,
       context, common.relatedParties, common.source, hash, since, today, AVISO_VERSION));
   } catch (err) {
-    if (/UNIQUE/i.test(String(err?.message || err))) throw new HttpError(409, OCUPADO);
+    if (/UNIQUE/i.test(String(err?.message || err))) throw ocupado();
     throw err;
   }
   if (!reference) {
@@ -966,7 +950,7 @@ async function handleAdvisoryPost(request, env, url, ctx) {
     ).bind(hash, since, common.email, today).first();
     if ((motivo?.envios || 0) >= RATE_LIMIT_PER_HOUR) throw new HttpError(429, LIMITE_MSG);
     if ((motivo?.vigentes || 0) >= MAX_CITAS_VIGENTES) throw new HttpError(409, CITAS_VIGENTES_MSG);
-    throw new HttpError(409, OCUPADO);
+    throw ocupado();
   }
   queuePanel(ctx, env, reference, 'cita');
 
@@ -975,28 +959,29 @@ async function handleAdvisoryPost(request, env, url, ctx) {
   const cal = !calConfigured(env, recipient) ? { status: 'not_configured', uid: null }
     : calendarUnavailable ? { status: 'sin_consulta', uid: null }
       : await calCreateBooking(env, recipient, row);
-  const when = `${fechaLarga(requestedDate)}, ${requestedTime} h (hora de Ciudad de México)`;
+  const when = `${fechaLarga(requestedDate)}, ${horaTexto(requestedTime)}, hora de la Ciudad de México`;
   const firmText = [
     `Folio: ${reference}`, `Atención: ${RECIPIENTS[recipient]}`, `Tema: ${topic}`, `Horario solicitado: ${when}`,
     `Nombre: ${common.name}`, `Correo: ${common.email}`, common.phone ? `Teléfono: ${common.phone}` : null,
-    common.relatedParties ? `Personas o empresas relacionadas: ${common.relatedParties}` : null,
-    `Cal.com: ${cal.status === 'created' ? `reserva creada (${cal.uid}); confírmala en Cal.com`
-      : cal.status === 'sin_consulta' ? 'no respondió al consultar horarios y no se creó la reserva. Este horario no se comparó con tu calendario: verifica que esté libre antes de confirmar'
-        : cal.status === 'failed' ? 'no se pudo crear la reserva; confirmar manualmente' : 'sin conexión configurada; confirmar manualmente'}`,
+    common.relatedParties ? `Personas o empresas relacionadas: ${oneLine(common.relatedParties, 1500)}` : null,
+    `Cal.com: ${cal.status === 'created' ? `reserva creada (${cal.uid}). Confírmala en Cal.com`
+      : cal.status === 'sin_consulta' ? 'no respondió al consultar los horarios y no se creó la reserva. Este horario no se comparó con tu calendario, así que verifica que esté libre antes de confirmar'
+        : cal.status === 'failed' ? 'no se pudo crear la reserva. Confirma la cita a mano' : 'sin conexión configurada. Confirma la cita a mano'}`,
     `Origen: ${common.source}`, '', context,
   ].filter((x) => x !== null).join('\n');
+  const ATIENDE = { erika: 'Erika Berenice Milla Sánchez, Abogada Titular', socios: 'Yohualli Emiliano García Milla, Socio Director', ambos: 'la Abogada Titular y el Socio Director' };
   const ackText = [
     saludo(common.name), '',
-    `Registramos tu solicitud de consulta por videollamada con el folio ${reference}.`,
-    `Horario propuesto: ${when}.`,
-    'El horario queda reservado provisionalmente. Te confirmaremos la cita y el enlace de videollamada por este correo o por WhatsApp, si nos diste tu número.', '',
-    'Si necesitas cambiarla, responde a este correo citando tu folio.',
-    'El primer contacto no implica aceptación del asunto ni crea por sí solo una relación abogado-cliente.', '',
+    `Recibimos tu solicitud de asesoría por videollamada. Tu folio es ${reference}.`,
+    `Pediste el ${when}. La cita es con ${ATIENDE[recipient]}.`,
+    'Apartamos ese horario mientras te confirmamos. La confirmación y el enlace te llegan a este correo, o por WhatsApp si nos diste tu número.', '',
+    'Si necesitas cambiar la cita, responde a este correo con tu folio.',
+    'Pedir la cita no significa que ya aceptamos el asunto ni crea por sí solo una relación abogado-cliente.', '',
     'MILLA ABOGADOS',
   ].join('\n');
   const [firm, ack] = await Promise.all([
-    sendEmail(env, { to: firmRecipients(env), subject: `Consulta por videollamada · ${RECIPIENTS[recipient]} · ${requestedDate} ${requestedTime} · ${reference}`, text: firmText, replyTo: common.email }),
-    enviarAcuse(env, 'advisory_requests', reference, common.email, `Solicitud de consulta registrada · ${reference}`, ackText),
+    sendEmail(env, { to: firmRecipients(env), subject: `Asesoría por videollamada · ${RECIPIENTS[recipient]} · ${requestedDate}, ${horaTexto(requestedTime)} · ${reference}`, text: firmText, replyTo: common.email }),
+    enviarAcuse(env, 'advisory_requests', reference, common.email, `Tu solicitud de asesoría · ${reference}`, ackText),
   ]);
   await env.DB.prepare('UPDATE advisory_requests SET cal_status = ?1, cal_booking_uid = ?2, email_status = ?3 WHERE reference = ?4')
     .bind(cal.status, cal.uid, `firma:${firm};acuse:${ack}`, reference).run();
@@ -1011,10 +996,7 @@ async function handleApi(request, env, url, ctx) {
   if (pathname === '/api/config' && method === 'GET') {
     return json(200, { turnstileSiteKey: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE_KEY || '') : '' }, { 'cache-control': 'public, max-age=300' });
   }
-  if (pathname === '/api/contact') {
-    if (method !== 'POST') return json(405, { ok: false, message: 'Método no permitido.' }, { allow: 'POST' });
-    return handleContact(request, env, url, ctx);
-  }
+  if (pathname === '/api/contact') return json(410, { ok: false, message: BUZON_RETIRADO });
   if (pathname === '/api/advisory') {
     if (method === 'GET') return handleAdvisoryGet(env, url);
     if (method === 'POST') return handleAdvisoryPost(request, env, url, ctx);
@@ -1061,7 +1043,7 @@ export function withSecurityHeaders(response, url, env) {
   h.set('cross-origin-opener-policy', 'same-origin');
   if (!url.pathname.startsWith('/api/')) {
     const cc = cacheControl(url.pathname, h.get('content-type') || '');
-    if (cc && response.status === 200) h.set('cache-control', cc);
+    if (cc && (response.status === 200 || response.status === 304)) h.set('cache-control', cc);
   }
   // Fuera del dominio final (p. ej. *.workers.dev) no se indexa, para no duplicar contenido.
   if ((env.SITE_HOST && url.hostname !== env.SITE_HOST) || url.pathname.startsWith('/bandeja')) h.set('x-robots-tag', 'noindex, nofollow');
@@ -1104,10 +1086,10 @@ export default {
       try {
         response = await handleApi(request, env, url, ctx);
       } catch (err) {
-        if (err instanceof HttpError || err instanceof AdminError) response = json(err.status, { ok: false, message: err.message });
+        if (err instanceof HttpError || err instanceof AdminError) response = json(err.status, { ok: false, message: err.message, ...(err.code ? { code: err.code } : {}) });
         else {
           console.error('api_error', url.pathname, err?.message || err);
-          response = json(500, { ok: false, message: 'No fue posible completar la solicitud. Intenta de nuevo o escríbenos por WhatsApp.' });
+          response = json(500, { ok: false, message: 'No pudimos completar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.' });
         }
       }
     } else {

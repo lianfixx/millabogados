@@ -1,4 +1,4 @@
-// Sustituto del enlace ASSETS cuando los archivos de public/ viajan dentro del Worker (ver tools/nube/publicar.mjs).
+// Sustituto del enlace ASSETS cuando los archivos de public/ viajan dentro del Worker (ver tools/nube/empaquetar.mjs).
 // Responde igual que Workers Static Assets con la configuración de este sitio: direcciones sin .html
 // («auto-trailing-slash»), página 404 propia, etiqueta de versión (ETag) y 304. tools/nube/comparar.mjs lo comprueba
 // petición por petición contra el servicio real de Cloudflare en local.

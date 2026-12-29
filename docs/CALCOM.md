@@ -7,7 +7,8 @@ Revisado contra la documentación de Cal.com el 25-dic-2026.
 ## Qué cambia al conectarlo
 
 - El sitio pregunta a Cal.com qué horarios están libres. Sigue ofreciendo sólo 09:00, 11:00, 13:00 y 16:00 (Ciudad de
-  México), de lunes a viernes, sin días de descanso obligatorio, de mañana a 29 días; Cal.com dice cuáles de esos
+  México), de lunes a viernes y sin días de descanso obligatorio. La primera fecha es el siguiente día hábil si se pide
+  antes de las 16:00, o el segundo si es más tarde, y la última es a 29 días. Cal.com dice cuáles de esos
   están libres según los calendarios conectados.
 - Cada solicitud crea la reserva en Cal.com, que queda por confirmar. Al confirmarla allá, Cal.com manda la
   invitación con el enlace de la videollamada.
@@ -32,8 +33,8 @@ El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una c
    - «Videollamada · Coordinación conjunta» (ver «Coordinación conjunta» abajo)
 
    En cada uno: duración de 60 minutos; ubicación Cal Video o Google Meet; disponibilidad de lunes a viernes de 09:00
-   a 17:00 con zona horaria America/Mexico_City; **requiere confirmación** activado; aviso mínimo de un día y reservas
-   hasta 29 días. Con 60 minutos y ese horario, Cal.com ofrece inicios a cada hora, entre ellos los cuatro que usa el sitio.
+   a 17:00 con zona horaria America/Mexico_City; **requiere confirmación** activado; aviso mínimo de 12 horas (el sitio ya
+   aplica la regla de las 16:00) y reservas hasta 29 días. Con 60 minutos y ese horario, Cal.com ofrece inicios a cada hora, entre ellos los cuatro que usa el sitio.
 4. **Copiar el número de cada tipo de evento.** Al abrir el evento para editarlo, es el número de la dirección
    (`…/event-types/123`). Esos números no son secretos: se le pueden pasar a Claude por el chat.
 5. **Crear la clave.** Según la documentación de Cal.com, las claves están en Settings › Security. Ponle vencimiento

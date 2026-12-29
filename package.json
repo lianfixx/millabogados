@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "npm run -s build:escultura && wrangler dev",
-    "test": "node --test tests/worker.test.mjs",
+    "test": "node --test tests/worker.test.mjs tests/sitio.test.mjs",
     "build:escultura": "esbuild tools/escultura/escultura.js --bundle --minify --format=esm --target=es2020,safari15 --legal-comments=eof --outfile=public/assets/escultura.js",
     "check": "npm run -s build:escultura && node --check src/worker.js && node --check src/admin.js && node --check public/assets/app.js && node --check public/assets/escultura.js && node --check public/assets/bandeja.js && wrangler deploy --dry-run --outdir .wrangler/dry-run && node tools/arranque.mjs",
     "db:migrate:local": "wrangler d1 migrations apply millabogados --local",

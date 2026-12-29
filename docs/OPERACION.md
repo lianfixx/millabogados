@@ -1,35 +1,66 @@
 # Operación diaria del sitio de MILLA
 
-Para quien atiende las consultas y las citas que llegan por el sitio. La parte técnica está en `docs/CLOUDFLARE.md`.
+Para quien atiende las citas de asesoría virtual que se piden en el sitio. La agenda es el único formulario; WhatsApp,
+llamada y correo llegan directo a la firma. La parte técnica está en `docs/CLOUDFLARE.md`.
 
 ## Quién y cuándo
 
+- **La bandeja se revisa dos veces por día hábil:** una al empezar el día y otra después de las 4:15 de la tarde. El sitio
+  cuenta con eso (ver «Qué fechas ofrece el sitio»). Se revisa aunque no llegue el aviso, porque el aviso puede fallar y hoy
+  el sitio todavía no manda correos.
 - **Aviso automático.** La tarea programada «Bandeja de MILLA» (cuenta de Claude de Emi) cuenta lo pendiente de lunes a
   viernes a las 7:13 y a las 16:13, hora de la Ciudad de México. Si hay algo, avisa al teléfono con el enlace a la
-  bandeja. Sólo cuenta: no lee nombres, correos ni mensajes, y no escribe nada. No revisa fines de semana.
-- **Quien atiende es una persona.** Mientras Emi no nombre a otra, los avisos le llegan a Emi. La bandeja se abre cuando
-  llega el aviso y, aunque no llegue, una vez por día hábil: el aviso puede fallar.
-- Se apaga o se cambia en claude.ai/code/routines. Cuando esté activo el correo automático (Resend), ya no hace falta.
+  bandeja. Sólo cuenta: no lee nombres, correos ni lo que contó la persona, y no escribe nada. No revisa fines de semana.
+- **WhatsApp.** Al terminar, el sitio le ofrece a la persona mandar su folio por WhatsApp. Ese mensaje también avisa, pero no todas
+  las personas lo mandan: la lista completa está en la bandeja.
+- **Quien atiende es una persona.** Mientras Emi no nombre a otra, los avisos le llegan a Emi.
+- La tarea se apaga o se cambia en claude.ai/code/routines. Cuando el sitio ya mande correos, deja de hacer falta.
+
+## Qué fechas ofrece el sitio
+
+- Días hábiles, de lunes a viernes, a las 9 a. m., 11 a. m., 1 p. m. y 4 p. m., hora de la Ciudad de México. No ofrece los
+  días de descanso obligatorio ni nada a más de 29 días.
+- **La primera fecha depende de la hora.** Quien pide la cita en día hábil antes de las 4 de la tarde puede elegir desde el
+  siguiente día hábil. Quien la pide después de esa hora, en fin de semana o en día de descanso, desde el segundo día hábil.
+  Ejemplo: el jueves 31 de diciembre de 2026 a las 5 de la tarde, la primera fecha es el martes 5 de enero de 2027.
+- Así, siempre hay por lo menos una revisión entre la solicitud y la cita. Si quien atiende no puede un
+  día, otra persona revisa la bandeja.
+- Si la firma no va a dar citas un día que no es de descanso obligatorio (por ejemplo, el 24 de diciembre), hay que pedirle a
+  Claude que lo cierre en la agenda antes de esa fecha.
 
 ## Cada revisión (unos 10 minutos)
 
 1. Entra a `/bandeja`. La primera vez el sistema pide cambiar la contraseña.
-2. **Buzón, «Nuevo».** Lee el folio, pásalo a «En revisión» y responde desde `socios@millabogados.com` citando el folio.
-   Al responder, márcalo «Respondido». Lo que no es una consulta real va a «No deseado».
-   Al cerrar un folio, copia como nota lo que haga falta conservar de sus correos: cuando se suprime ya no admite notas.
-3. **Citas, «Por confirmar».** Confirma por correo o por WhatsApp con el enlace de la videollamada y marca
-   «Confirmada». Si no se puede en ese horario, márcala «No confirmada» y propón otro a la persona. Después de la
-   videollamada, márcala «Realizada» o «No asistió»: desde ese cambio corren los 12 meses para retirar sus datos del sitio.
-4. **Conflicto de interés.** Antes de aceptar un asunto, revisa las «Personas o empresas relacionadas» del folio.
-   El sitio le dice a la persona que para eso las pedimos.
-5. **Avisos de la bandeja.** Atiende los pendientes manuales (correos que borrar, reservas que quitar) y los folios
+2. **Citas, «Por confirmar».** Empieza por la más próxima. Confirma desde `socios@millabogados.com` o por WhatsApp, con el
+   folio y el enlace de la videollamada, y marca «Confirmada». Si no se puede en ese horario, márcala «No confirmada» y
+   propón otro a la persona.
+3. **Conflicto de interés.** Antes de confirmar, revisa las personas y empresas que mencionó, porque el sitio le dice a la
+   persona que sus datos también se usan para eso.
+4. **Costo.** Si la asesoría se va a cobrar, dilo por escrito antes de confirmarla. El sitio no menciona ningún precio.
+5. **Citas que ya pasaron.** Márcalas «Realizada» o «No asistió»: desde ese cambio corren los 12 meses para retirar sus
+   datos del sitio.
+6. **Notas.** Antes de cerrar un folio, copia como nota lo que haga falta conservar de sus correos: cuando se suprime ya no
+   admite notas.
+7. **Avisos de la bandeja.** Atiende los pendientes manuales (correos que borrar, reservas que quitar) y los folios
    que llevan mucho tiempo abiertos; la bandeja los cuenta arriba.
+
+El sitio tuvo antes un formulario de contacto y ya no recibe mensajes. Si en la base quedó alguno (folio `FOLIO-…`), la
+bandeja lo sigue mostrando y se atiende igual: responderlo, marcarlo «Respondido» y, si no era una solicitud real, «No
+deseado». El 29 de diciembre de 2026 no había ninguno.
 
 ## Reglas al responder
 
 - El primer contacto no crea una relación abogado-cliente: aceptar un asunto es una decisión aparte, con su contrato.
-- No pidas contraseñas ni documentos sensibles por correo o WhatsApp sin acordar antes un canal seguro: el sitio
-  promete que primero se confirma el canal y los documentos necesarios.
+- **Quien llega por WhatsApp, llamada o correo no vio el aviso de la agenda.** En la primera respuesta, antes de pedirle
+  detalles, mándale el enlace al Aviso de Privacidad (`/aviso-de-privacidad` en la dirección del sitio). La ley pide
+  informarle antes de usar sus datos (arts. 14 y 16, fracción II, de la LFPDPPP).
+- **Datos patrimoniales o financieros fuera de la agenda.** La casilla de la agenda ya da ese permiso. Si alguien los manda por
+  otro medio, o si hacen falta más, pídele que te responda por escrito que autoriza usarlos para su asunto y guarda esa
+  respuesta (art. 7 de la LFPDPPP).
+- **El contrato debe decir qué código civil lo rige**, el de la Ciudad de México o el del Estado de México. De eso depende
+  cuánto tiempo hay que guardar los datos (ver «Solicitudes de derechos ARCO»).
+- No pidas contraseñas ni documentos sensibles por correo o WhatsApp sin acordar antes un medio seguro: el Aviso de
+  Privacidad promete indicarle a la persona cuál es.
 - Datos de niñas, niños o adolescentes: sólo edad o iniciales.
 - No prometas resultados ni plazos que no dependen de la firma.
 
@@ -43,8 +74,8 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
    guárdalo en el Panel con el asunto.
 3. Si no lo da, o si no hacen falta, retira esos datos: pide a la cuenta titular «Suprimir datos» en el folio, con el
    motivo real. Se retira el folio completo, queda bloqueado 5 años y después se borra: dile a la persona esa fecha, que
-   está en la ficha. Antes, anota aparte el nombre y el contacto para seguir el asunto con un mensaje nuevo que no los
-   incluya. Borra también el correo donde vengan.
+   está en la ficha. Antes, anota aparte el nombre y el contacto para seguir el asunto sin esos datos, con una cita nueva o
+   por correo. Borra también el correo donde vengan.
 
 ## Solicitudes de derechos ARCO
 
@@ -63,9 +94,16 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
   bloqueo. Son la prueba de que se atendió.
 - Si la persona no tiene folio (llamó o escribió por WhatsApp), borra su registro en el Panel con el motivo «Bloqueo por
   solicitud ARCO del» y la fecha. Queda igual de bloqueado.
-- Si hubo un contrato con la persona, el bloqueo dura hasta que prescriban las acciones del contrato (en general diez años,
-  art. 1159 del Código Civil Federal). La copia del sitio se borra en la fecha de la ficha: antes de responder, pide que se
-  alargue (`docs/CLOUDFLARE.md` › «Bloqueo antes de borrar») y dile a la persona la fecha nueva.
+- **Si hubo un contrato con la persona, el bloqueo puede durar más,** hasta que prescriban las acciones de ese contrato. El
+  plazo cuenta desde que la obligación pudo exigirse y depende del código civil que rige el contrato:
+  - Ciudad de México: diez años por regla general (art. 1159 del Código Civil para el Distrito Federal).
+  - Estado de México: cinco años por regla general (art. 7.474 del Código Civil del Estado de México).
+
+  Hay acciones con plazos más cortos, como el cobro de honorarios, que prescribe en dos años en las dos entidades (arts.
+  1161, fracción I, y 7.475, fracción I), pero manda el plazo más largo que aplique. La copia del sitio se borra en la fecha
+  de la ficha: si el plazo del contrato termina después, antes de responder pide que se alargue (`docs/CLOUDFLARE.md` ›
+  «Bloqueo antes de borrar») y dile a la persona la fecha nueva. Si el asunto trae un incumplimiento de contrato, consulta
+  antes con Emi: el art. 10 de la LFPDPPP manda eliminar los datos sobre ese incumplimiento a los 72 meses de que ocurrió.
 - Si en el Panel ese registro tiene documentos, no se vacía solo: después de revisarlo, bórralo allá con el motivo
   «Bloqueo» y el folio. En la papelera queda bloqueado 5 años, sólo lo ve la cuenta titular y ahí dice la fecha. Cuando
   se cumpla, la bandeja te recuerda usar «Suprimir datos».
@@ -78,17 +116,12 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
 
 ## Panel de MILLA
 
-Cada folio llega solo, y allá se ve según lo que pidió la persona:
-
-- **Consulta inicial o propuesta de alianza:** un prospecto en Clientes y una tarea «Responder».
-- **Sugerencia o seguimiento:** sólo la tarea, con los datos de contacto.
-- **Cita:** un prospecto en Clientes y la reunión en Agenda, por confirmar.
+Cada cita llega sola al Panel: un prospecto en Clientes y la reunión en Agenda, por confirmar.
 
 La bandeja es para el primer contacto; el seguimiento de un asunto aceptado se lleva en el Panel. Lo que cambias en la
-bandeja pasa solo al Panel: una cita confirmada o cancelada cambia el título de su reunión, y un mensaje «En revisión»
-o «Respondido» mueve su tarea a «En curso» o «Por revisar». Al revés no: si cancelas la reunión en el
-Panel, marca también la cita en la bandeja. Si el Panel no tomó un cambio, la bandeja lo dice y casi siempre lo repite cada
-hora; si te pide cambiarlo también allá, hazlo a mano en el Panel.
+bandeja pasa solo al Panel: una cita confirmada o cancelada cambia el título de su reunión. Al revés no: si cancelas la
+reunión en el Panel, marca también la cita en la bandeja. Si el Panel no tomó un cambio, la bandeja lo dice y casi siempre lo
+repite cada hora; si te pide cambiarlo también allá, hazlo a mano en el Panel.
 
 **Para cambiar una cita de fecha** no muevas la reunión en el Panel: la bandeja no cambia fecha ni hora, y el sitio seguiría
 ofreciendo el horario nuevo a otra persona. Pide a la persona que solicite en el sitio el horario nuevo, confirma ese folio
