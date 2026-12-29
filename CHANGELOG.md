@@ -2,6 +2,16 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · la portada original ya está publicada
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «Odio el inicio, me gustaba la portada… Pierde demasiado la esencia de la página original, además veo mucho texto.»
+- Cambios: publicadas con `deploy:nube` las tres entradas anteriores (commits `53a0370`, `328f52e` y `9a4204f`). No cambian el servidor ni la base de datos.
+- Archivos: `CHANGELOG.md`
+- Verificación, en el sitio publicado y sólo con lecturas: las páginas y la bandeja responden 200 y una dirección inexistente 404. Los archivos en línea son idénticos a los del repositorio, salvo las etiquetas con el dominio de cada página, que el servidor cambia a propósito. En Mac y en iPhone simulados se ve la escultura en 3D, la agenda ofrece sus días, la verificación de Cloudflare aparece al aceptar el aviso, no hay errores y nada se sale de la pantalla.
+- No comprobado: una cita enviada de verdad (la verificación es para una persona) ni una Mac o un iPhone reales.
+- Pendiente: (Emi) lo de `docs/PENDIENTES.md`, empezando por el domicilio y la cita de prueba.
+
 ## 2026-12-29 · últimos retoques de la escultura y de la imagen para compartir (sin publicar)
 
 - Agente: Claude Code (sesión en la nube)
