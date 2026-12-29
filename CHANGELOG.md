@@ -2,6 +2,16 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · asesoría virtual publicada
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 28/12/2026: «Que todo esté listo para ejecución» y «Que todo funcione de manera perfecta para su ejecución ya real».
+- Cambios: publicadas con `deploy:nube` las dos versiones de hoy (commits `2cc6c34` y `d1344f5`). Se volvió a cargar en el Worker el secreto de la verificación de Cloudflare, tomado del propio widget y sin mostrarlo, para asegurar que ambos coinciden. `docs/PENDIENTES.md` ya dice que la cita de prueba se puede hacer.
+- Archivos: `docs/PENDIENTES.md`, `CHANGELOG.md`
+- Verificación, en el sitio publicado y sólo con lecturas: las 11 páginas y la bandeja responden 200, una dirección inexistente 404 y el Buzón eliminado (`/api/contact`) 410; una fecha imposible responde 400. Los archivos en línea son idénticos a los del repositorio, salvo el dominio de tres etiquetas de cada página, que el servidor cambia a propósito. En Mac y en iPhone simulados no hay errores del sitio ni nada se sale de la pantalla; la agenda ofrece sus días y la verificación de Cloudflare aparece al aceptar el aviso. Base de producción: 0 citas, 0 mensajes y 0 sesiones, igual que antes de publicar. El control de GitHub pasó en los dos commits.
+- No comprobado: una cita enviada de verdad en producción. Cloudflare pide que la verifique una persona, y un agente no debe saltarse esa comprobación. Tampoco un iPhone ni un Safari reales.
+- Pendiente: (Emi) lo de `docs/PENDIENTES.md`, empezando por el domicilio y la cita de prueba.
+
 ## 2026-12-29 · con «movimiento reducido» el texto ya no cambia de tamaño al cargar
 
 - Agente: Claude Code (sesión en la nube)

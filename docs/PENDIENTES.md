@@ -68,8 +68,8 @@ Al comprarlo ahí ya queda en tu cuenta y no hay que mover nada entre servicios.
 
 ### 5. Pide una cita de prueba desde tu teléfono
 
-Cloudflare comprueba que quien pide la cita es una persona, y un agente no puede pasar esa comprobación. Hazlo
-cuando Claude te diga que ya publicó esta versión; no necesitas el dominio.
+Cloudflare comprueba que quien pide la cita es una persona, y un agente no puede pasar esa comprobación. Esta versión ya
+está publicada, así que puedes hacerlo hoy; no necesitas el dominio.
 
 1. Abre `https://millabogados.milla-abogados.workers.dev` en tu iPhone.
 2. Toca «Agendar asesoría».
