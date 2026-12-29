@@ -15,9 +15,8 @@ npm test
 
 ## Qué hay
 
-**El sitio trata de una cosa: la asesoría virtual sobre un asunto legal.** El inicio va en este orden: portada con la agenda (tres
-pasos: de qué trata, cuándo y a dónde te confirmamos), La firma, Áreas de atención, Cómo llevamos tu asunto, Nuestro equipo,
-Qué puedes esperar de nosotros y el pie con el contacto (`id="contacto"`). La agenda es el único formulario y «Agendar
+El inicio va en este orden: portada con la escultura, la firma, áreas de atención, el método, el equipo, diferenciadores, asesoría
+virtual con la agenda (tres pasos: de qué trata, cuándo y a dónde te confirmamos) y el pie con el contacto (`id="contacto"`). La agenda es el único formulario y «Agendar
 asesoría» es el nombre del botón en todo el sitio.
 
 - `DESIGN.md`: el sistema de diseño. Se lee antes de cambiar cualquier pantalla.

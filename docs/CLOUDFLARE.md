@@ -6,7 +6,7 @@ Actualizado: 29 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI
 
 | Pieza | Dónde | Qué hace |
 |---|---|---|
-| Sitio | `public/` (Workers Static Assets) | Inicio con la agenda en la portada, `/servicios` y sus 5 áreas, `/diferenciadores`, Aviso de Privacidad, Términos, 404, sitemap y robots. HTML, CSS y JavaScript propios, sin React ni compilador. |
+| Sitio | `public/` (Workers Static Assets) | Inicio con la agenda en la sección Asesoría virtual, `/servicios` y sus 5 áreas, `/diferenciadores`, Aviso de Privacidad, Términos, 404, sitemap y robots. HTML, CSS y JavaScript propios, sin React ni compilador. |
 | Comportamiento | `public/assets/app.js` | Menú, la agenda de asesoría virtual en tres pasos (el único formulario del sitio), Turnstile y el borrador en la pestaña (`sessionStorage`). |
 | API | `src/worker.js` | `GET /api/config` y `GET/POST /api/advisory`. `/api/contact`, la ruta del formulario que se retiró el 29-dic-2026, responde 410 sin leer lo que le manden. También pone las cabeceras de seguridad; `www` → dominio; `noindex` fuera del dominio final. |
 | Base de datos | D1 `millabogados` (`migrations/`) | `advisory_requests` guarda las citas, con folio, hash de IP (no la IP) y estado. `contact_messages` ya no recibe nada: se conserva, con su paso por la bandeja y el Panel, por los mensajes que pudiera tener guardados. No se borra; el 29-dic-2026 tenía 0. |

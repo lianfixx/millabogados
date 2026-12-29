@@ -24,7 +24,7 @@ test('sitio: ningún texto visible lleva dos puntos (punto 4 de Emi)', () => {
 });
 
 test('sitio: el Buzón, el texto del pie y los nombres viejos ya no están en las páginas ni en la agenda', () => {
-  const fuera = [/buz[oó]n/i, /contenido de este sitio es informativo/i, /compliance/i, /holding/i, /boutique/i, /rigor, claridad/i, /agendar consulta/i, /siguiente paso/i, /api\/contact\b/];
+  const fuera = [/buz[oó]n/i, /contenido de este sitio es informativo/i, /compliance/i, /holding/i, /acompañ[^<]*integral/i, /agendar consulta/i, /siguiente paso/i, /api\/contact\b/];
   for (const [nombre, texto] of [...Object.entries(HTML), ['app.js', APP]]) for (const r of fuera) assert.ok(!r.test(texto), `${nombre}: ${r}`);
   // Regla 8 de DESIGN.md: un nombre para cada cosa.
   for (const p of PAGINAS) assert.doesNotMatch(visible(HTML[p]), /\b(una|la|tu|primera|agendar) consulta\b|\bcaso concreto\b|\bcanales\b/i, p);
@@ -32,15 +32,36 @@ test('sitio: el Buzón, el texto del pie y los nombres viejos ya no están en la
   assert.match(HTML['servicios/corporativo.html'], /Control entre varias empresas y sucesión/);
 });
 
+test('sitio: la portada es la original de la firma, y la agenda vive en su propia sección (29-dic)', () => {
+  const inicio = HTML['index.html'];
+  const portada = inicio.slice(inicio.indexOf('<section class="portada"'), inicio.indexOf('<section class="seccion alta firma"'));
+  assert.match(portada, /Firma jurídica boutique/);
+  assert.match(visible(portada).replace(/\s+/g, ' '), /Estrategia jurídica con rigor, claridad y visión\./);
+  assert.match(portada, /data-escultura="portada"/);
+  assert.doesNotMatch(portada, /data-agenda/);
+  assert.match(inicio.slice(inicio.indexOf('id="asesoria-virtual"')), /id="agenda" data-agenda/);
+  assert.deepEqual([...inicio.matchAll(/<section[^>]*\bid="([^"]+)"/g)].map((m) => m[1]), ['inicio', 'firma', 'servicios', 'metodo', 'equipo', 'diferenciadores', 'asesoria-virtual']);
+});
+
+test('sitio: el inicio se mira más de lo que se lee, menos de 420 palabras (29-dic)', () => {
+  // Sin la agenda ni el pie. Cuenta también las cinco fichas de áreas, de las que sólo se ve una.
+  const inicio = HTML['index.html'];
+  const texto = visible(inicio.slice(inicio.indexOf('<main'), inicio.indexOf('id="agenda" data-agenda')));
+  const palabras = texto.split(/\s+/).filter((x) => /[\p{L}\d]/u.test(x)).length;
+  assert.ok(palabras < 420, `${palabras} palabras`);
+});
+
 test('sitio: cada página tiene un solo h1, títulos sin punto final y nada encima que lo repita', () => {
   for (const p of PAGINAS) {
     assert.equal((HTML[p].match(/<h1\b/g) || []).length, 1, p);
     for (const [, t] of HTML[p].matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/g)) {
       const texto = t.replace(/<[^>]+>/g, '').trim();
-      assert.ok(texto && !/[.;]$/.test(texto), `${p}: «${texto}»`);
-      assert.ok(!/<span/.test(t), `${p}: título de dos colores en «${texto}»`);
+      // El título de la portada es una frase completa y conserva su punto, como en el original.
+      assert.ok(texto && (/^Estrategia jurídica/.test(texto) || !/[.;]$/.test(texto)), `${p}: «${texto}»`);
     }
     assert.ok(!/kicker|eyebrow|area-grupo/.test(HTML[p]), p);
+    // El único rótulo es el de la portada.
+    assert.equal((HTML[p].match(/portada-rotulo/g) || []).length, p === 'index.html' ? 1 : 0, p);
   }
 });
 
@@ -73,7 +94,7 @@ test('sitio: encabezado, menú y pie son los mismos en las once páginas', () =>
     assert.deepEqual(nombres(HTML[p], '<header', '</header>').filter(Boolean), ['Firma', 'Áreas de atención', 'Equipo', 'Diferenciadores', 'Contacto', 'Agendar asesoría'], p);
     assert.deepEqual(nombres(HTML[p], 'id="menu"', '<main').slice(0, 6), ['Asesoría virtual', 'Firma', 'Áreas de atención', 'Equipo', 'Diferenciadores', 'Contacto'], p);
     const pie = visible(HTML[p].slice(HTML[p].indexOf('<footer')));
-    for (const t of ['Contacto', 'WhatsApp', 'Llamada', 'socios@millabogados.com', 'Aviso de Privacidad', 'Términos y Condiciones', 'Instagram', 'LinkedIn']) assert.ok(pie.includes(t), `${p}: falta ${t}`);
+    for (const t of ['Escríbenos', 'WhatsApp', 'Llamada', 'socios@millabogados.com', 'Aviso de Privacidad', 'Términos y Condiciones', 'Instagram', 'LinkedIn']) assert.ok(pie.includes(t), `${p}: falta ${t}`);
   }
 });
 

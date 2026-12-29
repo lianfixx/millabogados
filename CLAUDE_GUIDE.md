@@ -12,8 +12,8 @@ en `millabogados.milla-abogados.workers.dev` (con `noindex`); el dominio previst
 (pendiente de compra). El sitio anterior, en ChatGPT Sites, sigue abierto en `millabogados.com`; qué hacer con él está en
 `docs/PENDIENTES.md`.
 
-**El tema del sitio es la asesoría virtual sobre un asunto legal.** La agenda está dentro de la portada, es el único
-formulario y lo demás queda de fondo.
+**La portada es la original de la firma** («Estrategia jurídica con rigor, claridad y visión.» y la escultura). La agenda está
+en su propia sección, Asesoría virtual, y es el único formulario.
 
 HTML, CSS y JavaScript propios, sin marco de trabajo, servidos por un Worker de Cloudflare con API, base D1, bandeja
 privada y conexión con el Panel de MILLA (`panel-milla`, instancia separada de la de Castorena). La única biblioteca que
@@ -40,7 +40,7 @@ millabogados/
 │   ├── assets/app.js          ← Menú, agenda, Turnstile, áreas, luz del canto, onda al clic y animaciones
 │   ├── assets/escultura.js    ← Escultura en 3D compilada. No está en el repositorio: la genera `npm run
 │   │                            build:escultura`, que corre solo con dev, check y deploy
-│   ├── media/                 ← La escultura en imagen fija (portada y «Cómo llevamos tu asunto»)
+│   ├── media/                 ← La escultura en imagen fija (portada y «Así llevamos tu asunto»)
 │   ├── assets/bandeja.js, bandeja.css
 │   └── fonts/, og-image.jpg, iconos, site.webmanifest, robots.txt, sitemap.xml
 ├── src/worker.js              ← API pública (/api/config y /api/advisory; /api/contact responde 410), cabeceras,
@@ -67,20 +67,20 @@ millabogados/
 
 ### El inicio, de arriba abajo
 
-1. **Portada con la agenda.** Titular «Asesoría virtual con una abogada». A un lado, quién te atiende y la escultura; al otro,
-   la agenda (`id="agenda"`) en tres pasos:
+1. **Portada.** La original: rótulo, título, una frase, «Agendar asesoría», «Conocer la firma» y la escultura grande.
+2. **La firma.** «Te decimos las cosas como son».
+3. **Áreas de atención**, resumidas. El detalle vive en `/servicios`.
+4. **El método.** «Así llevamos tu asunto», en cuatro pasos, con la escultura.
+5. **El equipo.** «Aquí sabes quién te atiende». Qué hace cada persona está en `/diferenciadores#personas`.
+6. **Diferenciadores.** «Lo que puedes exigirnos». El detalle vive en `/diferenciadores`.
+7. **Asesoría virtual** (`id="asesoria-virtual"`). A un lado, quién te atiende y el enlace a la cita con el Socio Director
+   (`/?con=socios#agenda`, también en `/servicios/corporativo`); al otro, la agenda (`id="agenda"`) en tres pasos:
    1. De qué trata tu asunto. Seis opciones con palabras de la persona; el valor que recibe el servidor es el de siempre
       (`TOPICS` en `src/worker.js`).
    2. Cuándo te queda bien. Ocho días y las horas libres de cada uno.
    3. A dónde te confirmamos. Nombre, correo, tu asunto y la casilla del Aviso; el teléfono es opcional. El botón dice «Pedir la
       cita», porque la firma todavía tiene que confirmarla.
-2. **La firma.**
-3. **Áreas de atención**, resumidas. El detalle vive en `/servicios`.
-4. **Cómo llevamos tu asunto**, en cuatro pasos.
-5. **Nuestro equipo.** Desde aquí, y desde `/servicios/corporativo`, se llega a la agenda de alianzas y proyectos de empresa
-   (`/?con=socios#agenda`).
-6. **Qué puedes esperar de nosotros.** El detalle vive en `/diferenciadores`.
-7. **Pie con el contacto** (`id="contacto"`): teléfono, WhatsApp, correo y zona de atención. No hay formulario de contacto.
+8. **Pie con el contacto** (`id="contacto"`): teléfono, WhatsApp, correo y zona de atención. No hay formulario de contacto.
 
 El menú dice Firma, Áreas de atención, Equipo, Diferenciadores y Contacto. Una página de área puede abrir la agenda con su tema
 ya elegido (`/?tema=…#agenda`, con una lista cerrada de temas).
@@ -90,29 +90,32 @@ hábil; después de esa hora, en fin de semana o en día de descanso, desde el s
 veces por día hábil (`docs/OPERACION.md`): si cambia una, cambia la otra.
 
 El estilo y el espíritu son los de millabogados.com, sin React. La escultura «Equilibrio 01» es la misma obra, ahora en 3D:
-cinco piezas que se arman en la portada y cuentan el método de trabajo, y sólo aparece en esos dos lugares. Con movimiento
+con la misma silueta del dibujo, en equilibrio en la portada y armándose por pasos en el método. Sólo aparece en esos dos lugares. Con movimiento
 reducido, ahorro de datos o sin tarjeta gráfica se ve su imagen fija.
 
 ---
 
 ## Decisiones de Emi que no se cambian sin preguntarle
 
-- **La asesoría virtual sobre un asunto legal es el tema principal** y lo demás queda de fondo (28-dic).
+- **La portada original no se toca** (29-dic: «Odio el inicio, me gustaba la portada… Pierde demasiado la esencia de la página
+  original, además veo mucho texto»). La agenda no va en la portada y el inicio lleva poco texto.
+- **En la sección Asesoría virtual, el tema principal es un asunto legal** y lo demás (alianzas, Socio Director) queda de fondo
+  (28-dic).
 - **El Buzón Jurídico ya no existe** (28-dic: «elimina esa sección»). No se vuelve a poner un formulario de contacto. La ruta
   `/api/contact` responde 410 y la tabla `contact_messages` se conserva por si tuviera mensajes guardados.
 - **Sin el párrafo legal en el pie** (28-dic). Lo que decía está en los Términos, secciones 01 y 02. No se repite en otro lado del
   sitio.
-- **Redacción natural y sin dos puntos** en los textos visibles; títulos que nombran lo que hay, sin rótulo encima, sin lema y a
-  un solo color (28-dic).
+- **Redacción natural y sin dos puntos** en los textos visibles; títulos que suenan a una persona, sin rótulo encima
+  y sin lema (28-dic). La segunda línea puede ir en oro, como en la página original (29-dic).
 - **Simétrico, limpio y con alineaciones regulares**, con botones de bordes redondeados (28-dic). Las medidas están en
   `DESIGN.md`.
-- **Mismo estilo y espíritu** del sitio original (30-nov), con el orden nuevo del inicio.
+- **Mismo estilo, espíritu y orden** del sitio original (30-nov y 29-dic).
 - **Sin iconos** (25-dic: «Quítame los iconos, se ven cero profesionales»): ni flechas, ni signos, ni dibujos. Se dice con
   palabras. Esto reemplaza lo del 30-nov sobre las flechas «↗».
 - **Adornos.** El 30-nov Emi pidió dejarlos («Déjalos») y el 28-dic pidió una versión limpia. Se quedan el vidrio (encabezado,
   menú, barra y panel de la agenda), la luz en el canto del panel, la onda al hacer clic, el movimiento de la escultura, la
   numeración de Áreas y de los pasos, y una sola entrada en la portada. Se quitaron el halo que seguía al cursor, las entradas de
-  cada sección, las órbitas y la refracción. **La escultura «Equilibrio 01» se queda** («Déjalo»), pero no detrás de «Áreas de
+  cada sección y la refracción. Las órbitas volvieron con la portada original. **La escultura «Equilibrio 01» se queda** («Déjalo»), pero no detrás de «Áreas de
   atención» («el logo de fondo, no me gusta»).
 - **Secciones cortas en el inicio** (25-dic): Áreas de atención y Diferenciadores van resumidas y su detalle vive en su
   página. La agenda son tres pasos.
@@ -171,7 +174,7 @@ Si esta lista y `site.css` no coinciden, manda `site.css`.
 ## Tipografía
 
 - **Títulos:** Cormorant Garamond (serif), peso 400.
-- **Cuerpo y controles:** Manrope. Sin rótulos en mayúsculas encima de los títulos.
+- **Cuerpo y controles:** Manrope. Rótulo en mayúsculas sólo en la portada.
 - Las fuentes se sirven desde `public/fonts/`.
 
 ---

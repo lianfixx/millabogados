@@ -1,6 +1,6 @@
 // MILLA ABOGADOS · comportamiento del sitio. El diseño que sigue está en DESIGN.md.
 // Este archivo no usa librerías; sólo la escultura 3D (assets/escultura.js, con three.js) se carga aparte y al final.
-// Menú, navegación activa, encabezado de vidrio, barra del teléfono, agenda de la portada con Turnstile, áreas,
+// Menú, navegación activa, encabezado de vidrio, barra del teléfono, agenda con Turnstile, áreas,
 // escultura y pasos del método, luz del vidrio y onda al clic.
 (() => {
   'use strict';
@@ -37,10 +37,6 @@
     const [r, g, b] = m.map(Number);
     return 0.2126 * r + 0.7152 * g + 0.0722 * b < 70;
   };
-
-  // El paso de la agenda mueve la escultura de la portada: se acerca a su equilibrio con cada respuesta.
-  let pasoDeAgenda = 1;
-  let alCambiarPaso = () => {};
 
   // ---------- Menú del teléfono ----------
   function initMenu() {
@@ -132,7 +128,7 @@
   function initBarra() {
     const barra = document.querySelector('[data-barra]');
     if (!barra || !('IntersectionObserver' in window)) return;
-    const estorban = [...document.querySelectorAll('#agenda, .inicio-pagina, .cierre, .pie')];
+    const estorban = [...document.querySelectorAll('.portada, #agenda, .inicio-pagina, .cierre, .pie')];
     const visibles = new Set();
     let medido = false;
     const io = new IntersectionObserver((entries) => {
@@ -271,25 +267,14 @@
       } catch { return false; }
     };
     if (!conAceleracion()) return;
-    // La imagen fija espera un momento a la escultura; si no llega pronto, aparece ella y la escultura la releva después.
-    let mostrada = false;
-    const fija = () => { mostrada = true; portada?.classList.remove('espera'); };
-    // Si la imagen ya se pintó, se queda: quitarla dejaría un hueco. La escultura la releva cuando esté lista.
-    const pintada = portada?.querySelector('img').complete && performance.getEntriesByName('first-contentful-paint').length > 0;
-    if (portada && !pintada && portada.getBoundingClientRect().top < innerHeight) portada.classList.add('espera'); else mostrada = true;
-    const reloj = setTimeout(fija, 2600);
+    // La imagen fija se ve desde el principio; la escultura la releva en la misma postura, sin que se note el cambio.
     const rendirse = () => {
-      clearTimeout(reloj); fija();
       lugares.forEach((h) => h.classList.remove('viva'));
       seccion?.classList.remove('con-escultura');
       obra?.lienzo.remove();
       obra = null;
     };
-    // En la portada, cada respuesta de la agenda acerca las piezas. Se tocan cuando la cita queda pedida.
-    const etapaDeAgenda = () => [2, 2.35, 2.7, 3][limita(pasoDeAgenda, 1, 4) - 1];
-    alCambiarPaso = () => { if (obra && actual === portada) obra.ir(etapaDeAgenda()); };
     const visibles = new Set();
-    let estrenada = false;
     const mudar = (lugar) => {
       if (!obra) return;
       if (!lugar) { obra.dormir(true); return; }
@@ -298,16 +283,10 @@
       actual?.classList.remove('viva');
       actual = lugar;
       obra.mirar(0, 0);
-      if (lugar === portada) {
-        if (estrenada || mostrada) obra.ir(etapaDeAgenda(), true); else obra.ir(0, true);
-        obra.montar(lugar);
-        if (!estrenada && !mostrada) obra.recorrer(0, etapaDeAgenda(), 2200, 180);
-        estrenada = true;
-      } else {
-        obra.ir(elegido >= 0 ? elegido : avance, true);
-        obra.montar(lugar);
-      }
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (actual === lugar && obra) { lugar.classList.add('viva'); lugar.classList.remove('espera'); } }));
+      // En la portada la obra está en equilibrio; en el método se arma con los pasos.
+      obra.ir(lugar === portada ? 3 : elegido >= 0 ? elegido : avance, true);
+      obra.montar(lugar);
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (actual === lugar && obra) lugar.classList.add('viva') }));
     };
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) { if (e.isIntersecting) visibles.add(e.target); else visibles.delete(e.target); }
@@ -323,7 +302,6 @@
         const { crearEscultura } = await import(`/assets/escultura.js${VERSION}`);
         obra = crearEscultura({ alPerder: rendirse });
         obra.dormir(true);
-        clearTimeout(reloj);
         lugares.forEach((h) => io.observe(h));
         // En el teléfono, la escultura acompaña a los pasos sólo si se mueve con ellos.
         seccion?.classList.add('con-escultura');
@@ -671,7 +649,7 @@
     }
 
     // ----- Piezas -----
-    const titulo = (texto) => el('h2', { tabindex: -1, text: texto });
+    const titulo = (texto) => el('h3', { tabindex: -1, text: texto });
     const volver = el('button', { type: 'button', class: 'enlace', text: 'Volver', onclick: () => regresar() });
     const cuenta = el('span');
     const elegido = () => el('ul', { class: 'agenda-elegido', 'aria-label': 'Lo que llevas elegido' });
@@ -729,14 +707,19 @@
     const form = el('form', { class: 'agenda vidrio', id: 'agenda', method: 'post', novalidate: true, 'aria-label': 'Agenda de asesoría virtual' }, [
       el('div', { class: 'agenda-arriba' }, [cuenta, volver]), ...pasos, urgente]);
 
-    // La portada dice con quién es la cita: cambia si es con el Socio Director.
+    // La sección dice con quién es la cita: cambia si es con el Socio Director.
     const QUIEN = { erika: 'Erika Berenice Milla Sánchez, Abogada Titular', socios: 'Yohualli Emiliano García Milla, Socio Director' };
-    const PORTADA = [
-      ['.portada h1', 'Videollamada con el Socio Director'],
-      ['.portada-texto .entrada', 'Para proponernos una alianza o hablar de la dirección y el crecimiento de tu empresa.'],
-      ['.portada-pie .nota', `Te atiende ${QUIEN.socios}.`],
+    const ENCABEZADO = [
+      ['#asesoria-titulo span:first-child', 'Asesoría virtual'],
+      ['.asesoria .dorado', 'con el Socio Director'],
+      ['.asesoria .entrada', 'Para proponernos una alianza o hablar de la dirección y el crecimiento de tu empresa.'],
+      ['.asesoria-quien', `Te atiende ${QUIEN.socios}.`],
     ].map(([donde, socios]) => { const nodo = document.querySelector(donde); return { nodo, socios, erika: nodo?.textContent }; }).filter((x) => x.nodo);
-    const decirQuien = (con) => { for (const x of PORTADA) if (x.nodo.textContent !== x[con]) x.nodo.textContent = x[con]; };
+    const alSocio = document.querySelector('.asesoria-socio');
+    const decirQuien = (con) => {
+      for (const x of ENCABEZADO) if (x.nodo.textContent !== x[con]) x.nodo.textContent = x[con];
+      if (alSocio) alSocio.hidden = con === 'socios';
+    };
     const guardar = () => guardarBorrador(form, { con: state.con, tema: state.tema, fecha: state.fecha, hora: state.hora });
 
     // ----- Dibujo -----
@@ -793,10 +776,8 @@
       if (paso < 4) decirQuien(state.con);
       pintarElegido();
       if (paso === 2) pintarFechas();
-      pasoDeAgenda = paso;
-      alCambiarPaso();
     };
-    const enfocarPaso = () => pasos[state.paso - 1].querySelector('h2')?.focus({ preventScroll: true });
+    const enfocarPaso = () => pasos[state.paso - 1].querySelector('h3')?.focus({ preventScroll: true });
     // Al cambiar de paso, el inicio del panel queda a la vista; si ya lo está, la página no se mueve.
     const aLaVista = (behavior) => {
       const arriba = form.getBoundingClientRect().top;

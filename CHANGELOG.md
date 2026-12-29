@@ -2,6 +2,23 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · vuelve la portada original, con mucho menos texto (sin publicar)
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 29/12/2026: «Odio el inicio, me gustaba la portada, se pierde demasiado así. Nada profesional se ve. Pierde demasiado la esencia de la página original, además veo mucho texto.»
+- Causa: el 28 de diciembre Emi pidió que la asesoría de un asunto legal fuera el tema principal de la sección «Asesoría virtual». Se leyó como si debiera ocupar la portada, y se perdió la obra grande, el título y el aire de la página original.
+- Cambios:
+  - Portada: la original. Rótulo «Firma jurídica boutique», «Estrategia jurídica con rigor, claridad y visión.» en tres líneas, la escultura grande a la derecha, las dos órbitas, «Equilibrio 01» y «Explorar».
+  - Orden original de las secciones. La agenda pasa a su propia sección, Asesoría virtual, con fondo arena. El asunto legal es lo principal y la cita con el Socio Director queda como un enlace.
+  - Encabezado de lado a lado con su línea dorada, y títulos grandes con la segunda línea en oro.
+  - Texto: el inicio pasa de unas 650 palabras a unas 370, y de ésas sólo se ven unas 280 a la vez, porque las listas de áreas se muestran de una en una. Lo que hace cada persona del equipo pasa a `/diferenciadores`.
+  - Imagen para compartir, título y descripción para buscadores, acordes con la portada.
+  - «Menú» se leía mal al pasar el puntero en una ventana angosta; corregido.
+- Se conserva de lo pedido el 28 de diciembre: sin Buzón, sin iconos, sin dos puntos, sin el texto legal del pie, botones redondeados, una sola rejilla y Áreas de atención sin imagen de fondo.
+- Archivos: `public/` (las once páginas, `assets/site.css`, `assets/app.js`, `media/`, `og-image.jpg`), `tests/sitio.test.mjs`, `DESIGN.md`, `CLAUDE_GUIDE.md`, `README.md`, `docs/CLOUDFLARE.md`, este registro.
+- Verificación en local: pruebas de páginas 9/9; 774 enlaces y 66 botones sin fallas; 25 tamaños de pantalla sin desborde; agenda completa en Chromium (Mac) y WebKit (iPhone), 36 comprobaciones cada una; axe en 29 estados con 0 faltas.
+- Pendiente: la escultura en 3D con la silueta del dibujo original, una revisión independiente y publicar.
+
 ## 2026-12-29 · asesoría virtual publicada
 
 - Agente: Claude Code (sesión en la nube)
