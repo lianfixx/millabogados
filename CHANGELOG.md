@@ -2,6 +2,17 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-29 · con «movimiento reducido» el texto ya no cambia de tamaño al cargar
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 28/12/2026: «Que todo funcione de manera perfecta para su ejecución ya real». Se vio al revisar el sitio ya publicado.
+- Problema: quien tiene activado «Reducir movimiento» podía ver un enlace del equipo más chico que su renglón. La hoja de estilos le ponía a todo una transición de 0.01 ms, y el navegador la aplicaba también al tamaño de letra al cargar; a veces se quedaba a medias.
+- Cambios: en ese modo ya no hay ninguna transición (`transition:none`). La versión de los archivos pasa a `20261229b`. Prueba nueva que lo vigila.
+- Archivos: `public/assets/site.css`, `public/*.html`, `public/servicios/*.html`, `tests/sitio.test.mjs`, `CHANGELOG.md`
+- Verificación (Node 24.22.3): `npm test` → aprobado (143/143); `npm run check` → aprobado; en Chromium, tres cargas sin una sola transición de tamaño de letra (antes, en las ocho que se revisaron); botones, enlaces y accesibilidad sin fallas.
+- No comprobado: el mismo ajuste en un iPhone real.
+- Pendiente: publicar a continuación.
+
 ## 2026-12-29 · la asesoría virtual pasa a ser el tema principal, sin Buzón y con una sola rejilla (Aviso 4.6, Términos 1.5)
 
 - Agente: Claude Code (sesión en la nube)

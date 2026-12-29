@@ -85,3 +85,11 @@ test('sitio: los archivos llevan una sola versión, y las clases del HTML existe
   for (const p of PAGINAS) for (const [, c] of HTML[p].matchAll(/\bclass="([^"]+)"/g)) for (const k of c.split(/\s+/)) if (!new RegExp(`\\.${k}(?![\\w-])`).test(css)) sinEstilo.add(`${p}: ${k}`);
   assert.deepEqual([...sinEstilo], []);
 });
+
+test('sitio: con movimiento reducido no queda ninguna transición', () => {
+  // Una duración mínima para todo también anima el tamaño de letra al cargar, y a veces el texto se quedaba a medias.
+  const css = lee('assets/site.css');
+  const regla = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'));
+  assert.match(regla, /\*,:before,:after\{[^}]*transition:none!important/);
+  assert.doesNotMatch(css, /transition-duration:[^;}]*!important/);
+});

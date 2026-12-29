@@ -459,7 +459,7 @@ html.menu-abierto,html.menu-abierto body{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  *,:before,:after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}
+  *,:before,:after{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}
   .onda{display:none}
 }
 @media print{
