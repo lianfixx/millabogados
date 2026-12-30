@@ -17,7 +17,7 @@ Actualizado: 29 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI
 
 ## Variables (`wrangler.jsonc`, públicas)
 
-`SITE_HOST`, `MAIL_TO`, `MAIL_FROM`, `MAIL_REPLY_TO`, `TURNSTILE_SITE_KEY`, `CAL_EVENT_ERIKA`, `CAL_EVENT_SOCIOS`, `CAL_EVENT_AMBOS`. El plazo de conservación no es una variable: está fijo en el código (ver «Plazos de conservación»).
+`SITE_HOST`, `HOSTS_ANTERIORES` (dominios que redirigen a `SITE_HOST`, separados por comas), `MAIL_TO`, `MAIL_FROM`, `MAIL_REPLY_TO`, `TURNSTILE_SITE_KEY`, `CAL_EVENT_ERIKA`, `CAL_EVENT_SOCIOS`, `CAL_EVENT_AMBOS`. El plazo de conservación no es una variable: está fijo en el código (ver «Plazos de conservación»).
 
 ## Secretos (nunca en git ni en el chat)
 
@@ -156,35 +156,51 @@ El correo automático se activa después, con un solo proveedor (ver «Correo au
 **`www` y el dominio actual.** El Worker ya redirige con 301 `www.millabogados.mx` a `millabogados.mx` (`SITE_HOST`), así que basta con dar de alta los dos dominios personalizados. Cuando `millabogados.mx` responda con certificado válido:
 
 1. **`millabogados.com` y `www.millabogados.com` pasan a `https://millabogados.mx` con 301**, para no perder a quien tenga guardada la dirección vieja ni lo que Google ya conoce. El correo `socios@millabogados.com` sigue en IONOS: los registros MX, el SPF de la raíz y los de `avisos` no se tocan. Antes del cambio, Emi guarda una captura de la zona DNS de IONOS; después, comprueba que los MX sigan iguales y se manda un correo de prueba.
-2. **Cómo se hace la redirección.** Con la redirección de dominio de IONOS, si su pantalla permite elegir 301 y deja intactos los MX, o moviendo la zona de `millabogados.com` a Cloudflare con todos sus registros copiados (los de correo y los de Resend, en «DNS only») y una regla de redirección (Rules › Overview › Create rule › Redirect Rule, código 301, conservando la ruta y la consulta). La segunda está documentada por Cloudflare; la primera depende de lo que muestre la pantalla de IONOS. El cambio en IONOS lo hace siempre Emi. En la segunda, un agente puede copiar los registros y poner la regla sólo si su token tiene permiso para DNS y reglas de redirección; el que usa hoy no lo tiene, y si no se le da, Emi hace también esos pasos con la guía del agente.
+2. **Cómo se hace la redirección.** La hace el Worker con `HOSTS_ANTERIORES`, una vez que el DNS de `millabogados.com` esté en Cloudflare (sección siguiente). No hace falta la redirección de IONOS ni una regla aparte.
 3. **El sitio de ChatGPT Sites** no se puede esconder con el plan gratuito. Su formulario de contacto sigue recibiendo mensajes que no llegan a la bandeja hasta que el dominio apunte aquí (`docs/PENDIENTES.md`, paso 2). Borrarlo de forma definitiva, sólo después de comprobar la redirección desde un teléfono fuera de la red de la oficina y de guardar los mensajes que tenga.
 4. En Search Console, la herramienta «Cambio de dirección» de la propiedad vieja a la nueva (Google la pide junto con las redirecciones 301).
 
 ### millabogados.com abre la página nueva, antes de comprar el `.mx`
 
-Investigado el 29-dic-2026. Espera el «sí» de Emi. ChatGPT Sites no deja esconder el sitio viejo con el plan gratuito, y la redirección de
-IONOS no conviene hoy: no está claro que dé certificado para `https`, el sitio viejo mandó HSTS por dos años con subdominios (sin certificado,
-quien ya lo visitó vería un error) y el destino en `workers.dev` lleva `noindex`. Se mueve sólo el DNS a Cloudflare (Free); el registro del
-dominio y el correo se quedan en IONOS.
+Autorizado por Emi el 30-dic-2026. Se mueve sólo el DNS a Cloudflare (Free); el registro del dominio y el correo se quedan en IONOS.
+La redirección de IONOS no sirve hoy: `https://www` ya falla y el sitio viejo mandó HSTS por dos años con subdominios.
 
-1. Captura de toda la pestaña DNS de IONOS. Anotar los A de la raíz y de `www` y todos los MX, SPF, DKIM y TXT.
-2. Cloudflare › Domains › Onboard a domain › `millabogados.com` › Free. Cotejar cada registro importado con la captura; los de correo y TXT, en
-   «DNS only». El token de los agentes necesita permiso de zona y DNS para este dominio; hoy no lo tiene.
-3. Dejar los A y AAAA viejos de la raíz y de `www` hasta que la zona esté activa, en «DNS only». La raíz apunta a direcciones de Cloudflare
-   (172.66.3.26 y 162.159.143.30); con el proxy encendido, que es como los importa el panel, daría error 1000. Se revisa antes de que Emi
-   cambie los servidores DNS.
-4. Emi cambia los servidores DNS en IONOS. Esperar a que Cloudflare diga «Active».
-5. Borrar sólo los A, AAAA o CNAME de la raíz y de `www` (con el «sí» de Emi). MX y TXT no se tocan.
-6. Worker `millabogados` › Settings › Domains & Routes › Custom Domain, `millabogados.com` y `www.millabogados.com`.
-7. `SITE_HOST` = `millabogados.com` en `wrangler.jsonc`, cambiar `https://millabogados.mx` por `https://millabogados.com` en los archivos de
-   `public/` (canonical, vista previa, datos estructurados, `robots.txt` y `sitemap.xml`; si no, anuncian un dominio que todavía no existe),
-   correr las pruebas, agregar el dominio al widget de Turnstile y publicar.
-8. Probar `https` con y sin `www`, una cita, y un correo de entrada y otro de salida en `socios@`.
+**El riesgo de la raíz.** ChatGPT Sites registró `millabogados.com` como dominio personalizado (custom hostname) en su propia zona de
+Cloudflare. En la prioridad de Cloudflare, ese registro gana a los DNS de la zona propia, así que la raíz puede seguir mostrando el sitio
+viejo con todo bien configurado. `www` no está registrado allá. La documentación no deja claro si se libera solo al cambiar el DNS. Para saber
+quién responde, el Worker manda `x-frame-options: DENY` y el sitio viejo `SAMEORIGIN`.
 
-Para revertir, IONOS › Servidores DNS › Restablecer la configuración, y revisar que sigan los A anteriores, los MX y el SPF. Cuando exista
-`millabogados.mx`, `SITE_HOST` cambia a ese dominio, se deshace el cambio de `public/` del paso 7 y
-`millabogados.com` pasa con una Redirect Rule 301, como dice el punto 2 de arriba. Los Custom Domains de `millabogados.com` se quedan puestos,
-porque la regla sólo se aplica a nombres con el proxy encendido.
+**Permisos.** El token de las sesiones en la nube lee zonas y edita Workers. No crea zonas (lo rechazó el 30-dic-2026), no edita DNS y no
+cambia los dominios del widget de Turnstile. Hacen falta, por zona, Zone, DNS, Zone Settings y Bot Management en Edit y SSL and Certificates
+en Read; por cuenta, Workers Scripts y Turnstile en Edit. Sin facturación. Para crear la zona el token abarca todas las zonas de la cuenta;
+creada la zona, se restringe a `millabogados.com`.
+
+1. Emi manda la lista completa de DNS de IONOS. Se compara con lo que responde el DNS público.
+2. Crear la zona (`type: full`, sin escaneo) y confirmar que el plan sea Free. Copiar los registros, todos en «DNS only»:
+   - Raíz: los dos A de hoy (con el proxy encendido darían error 1000), los dos MX de IONOS, el SPF y la verificación de Google.
+   - `www`: A, AAAA, los dos MX, el SPF, `autodiscover.www` y los dos DKIM.
+   - Resend: MX y TXT de `send.mail`, y `resend._domainkey.mail`.
+   - Fuera: `impulso-libre` y su verificación (apunta a un sitio que ya no abre), `_domainconnect` y las verificaciones de ChatGPT.
+   Sin DNSSEC, Email Routing ni Email Sending: cambiarían el correo.
+3. Apagar lo que toca el HTML o la política de seguridad: Email Obfuscation, Web Analytics, Speed Brain, Rocket Loader, Bot Fight Mode y el
+   `robots.txt` administrado. `browser_cache_ttl` en 0, TLS mínimo 1.2, `always_use_https` encendido.
+4. Preguntar a los dos servidores asignados por cada registro y compararlo con IONOS. Si algo no coincide, no se sigue.
+5. Emi cambia los servidores DNS en IONOS. Hasta 48 horas. En IONOS no se borra nada.
+6. Con la zona «Active» y el certificado universal activo, probar un correo de entrada y uno de salida en `socios@`.
+7. Agregar `millabogados.com` al widget «MILLA ABOGADOS sitio» sin quitar los que tiene. Cubre también `www`.
+8. Con el «sí» de Emi para borrar los A y AAAA viejos: primero `www`, con `PUT /accounts/{cuenta}/workers/domains`; comprobado, la raíz. Sin
+   `routes` en `wrangler.jsonc`, porque el siguiente deploy podría deshacerlos. MX y TXT no se tocan.
+9. En cuanto responda el Worker: `node tools/cambiar-dominio.mjs millabogados.com`, `npm test`, `npm run check` y publicar.
+10. Si la raíz sigue en el sitio viejo: `node tools/cambiar-dominio.mjs www.millabogados.com`, con `HOSTS_ANTERIORES` = `millabogados.com`, y
+    pedir a soporte de OpenAI que suelte sólo el dominio, sin borrar el sitio. Revisar la raíz durante dos semanas.
+11. Probar `https` con y sin `www`, una cita, y otra vez el correo.
+
+Para volver atrás, IONOS › Servidores DNS › «Restablecer la configuración» (no «Restablecer configuración del dominio», que borra registros).
+Antes, exportar la zona de Cloudflare: en el plan Free se borra a los 7 días de quedar sin uso.
+
+Cuando exista `millabogados.mx`, `node tools/cambiar-dominio.mjs millabogados.mx` y `HOSTS_ANTERIORES` =
+`millabogados.com, www.millabogados.com`: el Worker manda cada dirección vieja a la misma ruta del dominio nuevo con un solo 301, sin reglas de
+redirección aparte. Los Custom Domains de `millabogados.com` se quedan puestos.
 
 ## Correo automático
 

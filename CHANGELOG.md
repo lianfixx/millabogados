@@ -2,6 +2,18 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-30 · todo listo para que millabogados.com abra la página nueva
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 30/12/2026: «Sí», a mover el DNS de `millabogados.com` a su cuenta de Cloudflare con el dominio y el correo en IONOS.
+- Cambio: `tools/cambiar-dominio.mjs` cambia el dominio que anuncia el sitio en un paso. El Worker acepta `HOSTS_ANTERIORES`, vacío por ahora, y manda esos dominios y `www` a la misma ruta del dominio de la firma con un solo 301.
+- Corrección: `docs/PENDIENTES.md` y `docs/CLOUDFLARE.md` daban por hecho que con el DNS la raíz abriría la página nueva. Puede seguir mostrando el sitio viejo mientras ChatGPT no suelte el dominio; `www` no tiene ese problema. Quedan el plan revisado y la salida si pasa.
+- No hecho: la llave de Cloudflare de las sesiones en la nube no puede crear zonas, editar DNS ni cambiar los dominios de Turnstile. Se intentaron el alta del dominio y el cambio de Turnstile, las dos cosas fueron rechazadas y nada cambió.
+- Archivos: `tools/cambiar-dominio.mjs`, `src/worker.js`, `wrangler.jsonc`, `tests/`, `docs/`, `CLAUDE_GUIDE.md`, este registro.
+- Verificación: `npm test` 153/153 con el dominio de hoy y con `millabogados.com`; `npm run check` aprobado, con arranque en el motor real. El cambio de ida y vuelta deja los archivos idénticos. La salida con `www.millabogados.com` como principal también se probó.
+- No publicado: el sitio en línea es el de la entrada anterior. Se publica junto con el dominio.
+- Pendiente: (Emi) `docs/PENDIENTES.md`, paso 2.
+
 ## 2026-12-29 · publicado, y la página aguanta la letra grande a cualquier ancho
 
 - Agente: Claude Code (sesión en la nube)

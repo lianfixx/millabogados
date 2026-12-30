@@ -1089,12 +1089,16 @@ export function direccionesPropias(response, url, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.protocol === 'http:' && !LOCAL_HOSTS.has(url.hostname)) {
+    // www y los dominios anteriores (HOSTS_ANTERIORES, separados por comas) van al dominio de la firma en un solo salto, con
+    // la misma ruta y consulta. Va antes del cambio a https para no encadenar dos redirecciones.
+    const anteriores = (env.HOSTS_ANTERIORES || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+    if (env.SITE_HOST && url.hostname !== env.SITE_HOST && [`www.${env.SITE_HOST}`, ...anteriores].includes(url.hostname)) {
+      url.hostname = env.SITE_HOST;
       url.protocol = 'https:';
+      url.port = '';
       return Response.redirect(url.toString(), 301);
     }
-    if (env.SITE_HOST && url.hostname === `www.${env.SITE_HOST}`) {
-      url.hostname = env.SITE_HOST;
+    if (url.protocol === 'http:' && !LOCAL_HOSTS.has(url.hostname)) {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 301);
     }

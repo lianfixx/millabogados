@@ -33,6 +33,9 @@
   "vars": {
     // Dominio final: el sitio solo se indexa ahí; www redirige a este dominio.
     "SITE_HOST": "millabogados.mx",
+    // Dominios que se usaron antes y redirigen a SITE_HOST con la misma ruta (separar con comas). Para cambiar de dominio:
+    // node tools/cambiar-dominio.mjs <dominio>
+    "HOSTS_ANTERIORES": "",
     // A quién llegan los avisos de la agenda (separar con comas).
     "MAIL_TO": "socios@millabogados.com",
     // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1). Se llena sólo

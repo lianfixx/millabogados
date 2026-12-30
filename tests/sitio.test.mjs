@@ -121,3 +121,25 @@ test('sitio: la escultura tiene su imagen fija en AVIF y en WebP, en los dos tam
   assert.deepEqual([...citadas].sort(), ['/media/equilibrio-01-1280.avif', '/media/equilibrio-01-1280.webp', '/media/equilibrio-01-640.avif', '/media/equilibrio-01-640.webp']);
   for (const ruta of citadas) assert.ok(statSync(new URL(ruta.slice(1), PUBLICO)).size < 100_000, ruta);
 });
+
+// El dominio de las páginas y el de SITE_HOST cambian juntos: si no, el sitio anuncia un dominio que no abre.
+test('dominio: canonical, vista previa, datos estructurados, robots y sitemap usan el SITE_HOST de wrangler.jsonc', () => {
+  const raizSitio = new URL('../public/', import.meta.url);
+  const lee = (f) => readFileSync(new URL(f, raizSitio), 'utf8');
+  const host = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').match(/^\s*"SITE_HOST":\s*"([^"]+)"/m)[1];
+  const base = `https://${host}`;
+  const mapa = [...lee('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(mapa.length, 10);
+  for (const loc of mapa) {
+    assert.ok(loc.startsWith(`${base}/`), loc);
+    const ruta = loc.slice(base.length + 1) || 'index';
+    const html = lee(`${ruta}.html`);
+    assert.equal(html.match(/<link rel="canonical" href="([^"]+)"/)[1], loc, `${ruta}: canonical`);
+    assert.equal(html.match(/property="og:url" content="([^"]+)"/)[1], loc, `${ruta}: og:url`);
+    for (const re of [/property="og:image" content="([^"]+)"/, /name="twitter:image" content="([^"]+)"/]) assert.equal(html.match(re)[1], `${base}/og-image.jpg`, ruta);
+    assert.doesNotMatch(html, /<meta name="robots" content="[^"]*noindex/, ruta);
+    // Ninguna dirección absoluta del despacho con otro dominio (el correo no lleva https).
+    for (const [u, h] of html.matchAll(/https?:\/\/((?:www\.)?millabogados\.[a-z.]+)/g)) assert.equal(h, host, `${ruta}: ${u}`);
+  }
+  assert.match(lee('robots.txt'), new RegExp(`^Sitemap: ${base.replaceAll('.', '\\.')}/sitemap\\.xml$`, 'm'));
+});

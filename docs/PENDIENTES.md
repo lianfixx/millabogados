@@ -1,6 +1,6 @@
 # Pendientes del sitio de MILLA
 
-Estado al 29-dic-2026. Aquí sólo está lo que falta y quién lo hace. Se actualiza en cada cambio.
+Estado al 30-dic-2026. Aquí sólo está lo que falta y quién lo hace. Se actualiza en cada cambio.
 
 Los nombres entre «comillas» son los botones, tal como los da la ayuda oficial de cada servicio (consultada el 29-dic-2026) o
 la pantalla del propio sistema. Los de Cloudflare y ChatGPT están en inglés; si tu pantalla está en español, busca el que diga
@@ -17,24 +17,28 @@ fracción II). Es el dato que le falta al Aviso, y sin eso no conviene recibir d
 Con el domicilio, Claude cambia tres lugares en el mismo commit: el Aviso (sección 01, con versión nueva), el aviso simplificado de la
 agenda (`public/assets/app.js`) y los Términos (sección 06).
 
-### 2. Decide si millabogados.com abre la página nueva
+### 2. millabogados.com abre la página nueva (autorizado el 30-dic-2026, en curso)
 
 El sitio viejo sigue en línea, Google lo puede mostrar y tus perfiles de Instagram y LinkedIn mandan ahí. Tiene el formulario que pediste
-quitar, y lo que alguien escriba en él no llega a tu bandeja nueva.
+quitar, y lo que alguien escriba en él no llega a tu bandeja nueva. ChatGPT sólo deja esconderlo con un plan de pago, así que se mueve el
+DNS a Cloudflare. El dominio y el correo `socios@millabogados.com` se quedan en IONOS, y el correo se copia igual que está.
 
-Pediste que Claude lo escondiera con tu cuenta (29-dic-2026). No se pudo: ChatGPT sólo deja cambiar el acceso de un sitio con un plan de
-pago, y tu cuenta está en el gratuito. No se contrató nada. La salida gratuita es mover sólo el DNS de `millabogados.com` a Cloudflare y
-conectarlo a la página nueva. El dominio y el correo `socios@millabogados.com` se quedan en IONOS.
+**Lo que falta de ti:**
 
-1. Dile a Claude «sí, mueve el DNS». Cambiar DNS necesita tu «sí» porque de ahí depende tu correo.
-2. Claude te dice qué permiso agregarle a la llave de Cloudflare, copia los registros de hoy y prepara el dominio allá, con el correo
-   igual que está.
-3. Tú entras a IONOS, abres el dominio y la pestaña «Servidores DNS», tocas «Usar servidores DNS personalizados», pegas los dos nombres
-   que te dé Claude y tocas «Guardar». Puede tardar hasta 48 horas. Se regresa con «Restablecer la configuración».
-4. Claude conecta `millabogados.com` a la página nueva y prueba contigo que el correo entra y sale.
+1. Un «sí» para que Claude haga una llave de Cloudflare sólo para esto. La que usa hoy no puede dar de alta dominios.
+2. La lista de registros de IONOS. Entra a `my.ionos.mx` › «Menú» › «Dominios & SSL», toca los tres puntos junto a `millabogados.com` y
+   elige «DNS». Manda capturas de toda la lista. No toques nada ahí. Desde fuera se encontraron los registros del correo y de la página,
+   pero la lista completa sólo se ve en tu cuenta.
+3. Cuando Claude te dé dos nombres, en ese mismo menú de tres puntos elige «Servidores DNS» › «Usar servidores DNS personalizados», pégalos
+   en los dos primeros campos, deja vacíos los otros y toca «Guardar». Puede tardar hasta 48 horas. Se regresa con «Restablecer la
+   configuración».
 
-Cuando compres `millabogados.mx`, `millabogados.com` lo manda ahí. **No uses «Delete site» en ChatGPT:** no se puede deshacer y ahí
-pueden estar los mensajes de su formulario.
+**Lo que puede pasar con la página.** El sitio de ChatGPT también corre sobre Cloudflare y tiene registrado `millabogados.com`, sin `www`.
+Mientras ChatGPT no lo suelte, esa dirección puede seguir abriendo el sitio viejo aunque el cambio esté bien hecho. `www.millabogados.com` no
+está registrado allá, así que lo más probable es que abra la página nueva desde el principio. Si la dirección sin `www` no se libera, Claude
+deja `www.millabogados.com` como la principal y te da el mensaje para pedirle a ChatGPT que suelte el dominio.
+
+**No uses «Delete site» en ChatGPT:** no se puede deshacer y ahí pueden estar los mensajes de su formulario.
 
 ### 3. Compra millabogados.mx en Cloudflare
 

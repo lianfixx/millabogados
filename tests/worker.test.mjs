@@ -3250,3 +3250,28 @@ test('bloqueo: si aquí ya se había borrado la copia, el Panel bloquea en lugar
   const fines = env.DB._db.prepare("SELECT detail FROM admin_audit WHERE reference = ? AND action = 'fin del bloqueo' ORDER BY id").all(ref).map((x) => x.detail);
   assert.deepEqual(fines, ['Terminó el bloqueo: los datos se borraron en definitiva.', 'Terminó el bloqueo de lo que quedó en el Panel; aquí ya no había datos.']);
 });
+
+test('dominio anterior: su raíz y su www van a la misma ruta del dominio de la firma con un solo 301', async () => {
+  const ir = (u) => worker.fetch(new Request(u), env);
+  assert.equal((await ir('https://millabogados.com/')).status, 200, 'sin HOSTS_ANTERIORES no se redirige nada');
+  env.HOSTS_ANTERIORES = 'millabogados.com, www.millabogados.com';
+  for (const origen of ['http://millabogados.com', 'https://millabogados.com', 'http://www.millabogados.com', 'https://www.millabogados.com', 'http://www.millabogados.mx', 'https://www.millabogados.mx']) {
+    for (const ruta of ['/', '/servicios/fiscal?utm_source=instagram', '/aviso-de-privacidad', '/sitemap.xml', '/bandeja']) {
+      const r = await ir(origen + ruta);
+      assert.equal(r.status, 301, origen + ruta);
+      assert.equal(r.headers.get('location'), `https://millabogados.mx${ruta}`, origen + ruta);
+    }
+  }
+  assert.equal((await ir('https://millabogados.mx/')).status, 200, 'el dominio de la firma no se redirige a sí mismo');
+  assert.equal((await ir('https://millabogados.milla-abogados.workers.dev/')).status, 200);
+});
+
+test('dominio: fuera del dominio de la firma nada se indexa y en él sólo la bandeja queda fuera de los buscadores', async () => {
+  const robots = async (u) => (await worker.fetch(new Request(u), env)).headers.get('x-robots-tag');
+  for (const host of ['millabogados.mx', 'millabogados.com']) {
+    env.SITE_HOST = host;
+    assert.equal(await robots(`https://${host}/`), null, host);
+    assert.equal(await robots(`https://${host}/bandeja`), 'noindex, nofollow', host);
+    assert.equal(await robots('https://millabogados.milla-abogados.workers.dev/'), 'noindex, nofollow', host);
+  }
+});

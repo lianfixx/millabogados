@@ -58,6 +58,7 @@ millabogados/
 ├── docs/PENDIENTES.md         ← Lo que falta y quién lo hace
 ├── BACKEND_SPEC.md            ← Qué hace el servidor hoy
 ├── DESIGN.md                  ← Sistema de diseño: color, letra, vidrio, movimiento, voz y componentes
+├── tools/cambiar-dominio.mjs  ← Cambia el dominio en SITE_HOST, public/ y el sitemap. No publica
 ├── tools/escultura/           ← Fuente de la escultura (three.js). Se compila con `npm run build:escultura`
 ├── tools/reconstruccion/      ← Cómo se generó public/ el 30-nov. NO volver a correr build_pages.py:
 │                                sobrescribe todo lo corregido después
@@ -243,7 +244,7 @@ Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actu
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: citas, estados, notas, exportación, supresión ARCO y bitácora. La pestaña «Mensajes» sólo aparece si hay mensajes guardados del formulario anterior. Se revisa dos veces por día hábil. |
 | Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada…) también. Avisa de cada cita nueva a los usuarios activos que pueden verla y que encendieron los avisos en su dispositivo. |
-| Dominio | `millabogados.mx` pendiente de compra; mientras, `*.workers.dev` con `noindex`. |
+| Dominio | Hoy, `*.workers.dev` con `noindex`. En curso, mover el DNS de `millabogados.com` para que abra este sitio (`docs/PENDIENTES.md`, paso 2). `millabogados.mx`, pendiente de compra. |
 | Datos de la firma | Falta el domicilio. Cédula de Emi y universidades, sin prisa por decisión suya (29-dic-2026). Colegio, precio y fotos, opcionales (`docs/PENDIENTES.md`). |
 
 ---
