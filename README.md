@@ -1,6 +1,6 @@
 # MILLA ABOGADOS
 
-> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en [millabogados.milla-abogados.workers.dev](https://millabogados.milla-abogados.workers.dev) (sin indexar); el anterior sigue en [millabogados.com](https://millabogados.com) hasta conectar el dominio nuevo, **millabogados.mx**.
+> Firma jurídica boutique en Ciudad de México y Estado de México. Este sitio se publica hoy en [millabogados.milla-abogados.workers.dev](https://millabogados.milla-abogados.workers.dev) (sin indexar) y abrirá en **millabogados.mx** en cuanto se cambien los servidores DNS.
 
 Repositorio completo del sitio web, preparado para que cualquier IA o persona retome el trabajo. Lee primero [`CLAUDE_GUIDE.md`](CLAUDE_GUIDE.md) y [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 

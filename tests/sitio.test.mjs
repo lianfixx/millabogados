@@ -73,7 +73,7 @@ test('sitio: todos los enlaces internos llevan a una página y a un ancla que ex
     for (const [, href] of HTML[p].matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
       if (/^(https?:|tel:|mailto:)/.test(href)) {
         if (href.startsWith('tel:')) assert.equal(href, 'tel:+525561490498', p);
-        if (href.startsWith('mailto:')) assert.match(href, /^mailto:socios@millabogados\.com/, p);
+        if (href.startsWith('mailto:')) assert.match(href, /^mailto:contacto@millabogados\.mx/, p);
         continue;
       }
       const url = new URL(href, `https://x/${p === 'index.html' ? '' : p.replace('.html', '')}`);
@@ -94,7 +94,7 @@ test('sitio: encabezado, menú y pie son los mismos en las once páginas', () =>
     assert.deepEqual(nombres(HTML[p], '<header', '</header>').filter(Boolean), ['Firma', 'Áreas de atención', 'Equipo', 'Diferenciadores', 'Contacto', 'Agendar asesoría'], p);
     assert.deepEqual(nombres(HTML[p], 'id="menu"', '<main').slice(0, 6), ['Asesoría virtual', 'Firma', 'Áreas de atención', 'Equipo', 'Diferenciadores', 'Contacto'], p);
     const pie = visible(HTML[p].slice(HTML[p].indexOf('<footer')));
-    for (const t of ['Escríbenos', 'WhatsApp', 'Llamada', 'socios@millabogados.com', 'Aviso de Privacidad', 'Términos y Condiciones', 'Instagram', 'LinkedIn']) assert.ok(pie.includes(t), `${p}: falta ${t}`);
+    for (const t of ['Escríbenos', 'WhatsApp', 'Llamada', 'contacto@millabogados.mx', 'Aviso de Privacidad', 'Términos y Condiciones', 'Instagram', 'LinkedIn']) assert.ok(pie.includes(t), `${p}: falta ${t}`);
   }
 });
 
@@ -142,4 +142,13 @@ test('dominio: canonical, vista previa, datos estructurados, robots y sitemap us
     for (const [u, h] of html.matchAll(/https?:\/\/((?:www\.)?millabogados\.[a-z.]+)/g)) assert.equal(h, host, `${ruta}: ${u}`);
   }
   assert.match(lee('robots.txt'), new RegExp(`^Sitemap: ${base.replaceAll('.', '\\.')}/sitemap\\.xml$`, 'm'));
+});
+
+// La firma dejó de usar millabogados.com el 30-dic-2026; su dirección de hoy es millabogados.mx.
+test('dominio: nada de lo publicado menciona millabogados.com', () => {
+  const raizSitio = new URL('../public/', import.meta.url);
+  for (const f of readdirSync(raizSitio, { recursive: true })) {
+    if (/\.(?:html|js|css|txt|xml|json|webmanifest|svg)$/.test(f)) assert.doesNotMatch(readFileSync(new URL(f, raizSitio), 'utf8'), /millabogados\.com\b/, f);
+  }
+  for (const f of ['../src/worker.js', '../src/admin.js', '../src/constantes.js', '../wrangler.jsonc']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /@(?:[\w-]+\.)*millabogados\.com\b/, f);
 });

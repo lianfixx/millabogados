@@ -41,7 +41,7 @@ llamada y correo llegan directo a la firma. La parte técnica está en `docs/CLO
 ## Cada revisión (unos 10 minutos)
 
 1. Entra a `/bandeja`. La primera vez el sistema pide cambiar la contraseña.
-2. **Citas, «Por confirmar».** Empieza por la más próxima. Confirma desde `socios@millabogados.com` o por WhatsApp, con el
+2. **Citas, «Por confirmar».** Empieza por la más próxima. Confirma desde `contacto@millabogados.mx` o por WhatsApp, con el
    folio y el enlace de la videollamada, y marca «Confirmada». Si no se puede en ese horario, márcala «No confirmada» y
    propón otro a la persona.
 3. **Conflicto de interés.** Antes de confirmar, revisa las personas y empresas que mencionó, porque el sitio le dice a la
@@ -90,7 +90,7 @@ Datos sensibles son, entre otros, los de salud, origen étnico, creencias, opini
 
 ## Solicitudes de derechos ARCO
 
-- Llegan a `socios@millabogados.com` o por cualquier canal de la firma. Antes de actuar, comprueba la identidad de quien pide.
+- Llegan a `contacto@millabogados.mx` o por cualquier canal de la firma. Antes de actuar, comprueba la identidad de quien pide.
 - Plazos del Aviso: respuesta en veinte días hábiles y, si procede, cumplimiento dentro de los quince días hábiles
   siguientes, ampliables una vez por un periodo igual cuando el caso lo justifique.
 - La cancelación se hace con «Suprimir datos» en el folio (sólo la cuenta titular), que también la pide al Panel. Los datos

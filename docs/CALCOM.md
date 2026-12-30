@@ -20,11 +20,11 @@ Revisado contra la documentación de Cal.com el 25-dic-2026.
 ## Decisión: una sola cuenta de Cal.com para la firma
 
 El sitio usa una sola clave (`CAL_API_KEY`), así que las agendas viven en una cuenta de la firma creada con
-`socios@millabogados.com`. Así la clave, las reservas y los avisos de Cal.com quedan en un correo de la firma.
+`contacto@millabogados.mx`. Así la clave, las reservas y los avisos de Cal.com quedan en un correo de la firma.
 
 ## Lo que hace Emi
 
-1. **Crear la cuenta** en cal.com con `socios@millabogados.com` y activar el segundo factor.
+1. **Crear la cuenta** en cal.com con `contacto@millabogados.mx` y activar el segundo factor.
 2. **Conectar los calendarios** de quien atiende (Google, Outlook o iCloud) en la sección de calendarios de la
    configuración, para que Cal.com no ofrezca horarios en los que ya hay algo.
 3. **Crear los tipos de evento** (Event Types › New), uno por agenda:

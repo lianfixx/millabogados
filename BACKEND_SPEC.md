@@ -31,7 +31,7 @@ no es válida, es día de descanso o quedó fuera de la ventana). La página dec
 
 ### `/api/contact` — retirada
 El Buzón Jurídico ya no existe. La ruta responde `410 { ok: false, message }` a cualquier método, sin leer el cuerpo ni
-llamar a Turnstile o a D1. El mensaje manda a la agenda, a WhatsApp o a socios@millabogados.com. Los mensajes que ya
+llamar a Turnstile o a D1. El mensaje manda a la agenda, a WhatsApp o a contacto@millabogados.mx. Los mensajes que ya
 estaban guardados siguen en `contact_messages` y conservan todo su ciclo: bandeja, plazos, supresión, bloqueo y Panel.
 
 ### `GET /api/advisory?recipient=&start=&end=` — disponibilidad
@@ -99,7 +99,7 @@ obligatorio del rango (`closed`). La primera fecha sale de la misma regla que us
   consulta; después el cron los borra. La ficha sólo dice hasta cuándo. En el Panel, lo que el equipo editó queda
   bloqueado en su papelera el mismo tiempo.
 - Supresión ARCO desde la bandeja, propagada al Panel, que conserva para revisión lo ligado y lo que tiene documentos; lo que no se puede hacer solo queda como pendiente manual.
-- El Aviso de Privacidad (versión 4.7) describe exactamente este tratamiento. Si el código cambia lo que hace con los
+- El Aviso de Privacidad (versión 4.8) describe exactamente este tratamiento. Si el código cambia lo que hace con los
   datos, el Aviso cambia en el mismo commit y `AVISO_VERSION` sube con él.
 
 ## Lo que no se reconstruyó del sistema anterior, y por qué

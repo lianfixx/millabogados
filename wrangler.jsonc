@@ -37,13 +37,13 @@
     // node tools/cambiar-dominio.mjs <dominio>
     "HOSTS_ANTERIORES": "",
     // A quién llegan los avisos de la agenda (separar con comas).
-    "MAIL_TO": "socios@millabogados.com",
+    "MAIL_TO": "contacto@millabogados.mx",
     // Remitente verificado en Resend. Vacío = no se envían correos (los registros sí se guardan en D1). Se llena sólo
     // cuando Resend marque verificado el dominio de envío y exista el secreto RESEND_API_KEY (docs/CLOUDFLARE.md, «Correo automático»).
     "MAIL_FROM": "",
     // A dónde llegan las respuestas a los acuses (Reply-To): el remitente sólo envía y no tiene buzón. El aviso a la
     // firma lleva como Reply-To el correo de la persona.
-    "MAIL_REPLY_TO": "socios@millabogados.com",
+    "MAIL_REPLY_TO": "contacto@millabogados.mx",
     // Clave pública del widget de Turnstile. Se usa solo si también existe el secreto TURNSTILE_SECRET.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGaUPnPtQVK9WNpd",
     // IDs de tipos de evento de Cal.com por agenda. Vacíos = agenda local en D1 con confirmación manual.

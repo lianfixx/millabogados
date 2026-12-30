@@ -285,7 +285,7 @@ export async function sendEmail(env, { to, subject, text, replyTo }) {
 
 const listaDeCorreos = (valor) => String(valor || '').split(',').map((s) => s.trim()).filter((s) => EMAIL_RE.test(s));
 const firmRecipients = (env) => listaDeCorreos(env.MAIL_TO);
-// A dónde llegan las respuestas a los acuses: MAIL_REPLY_TO (socios@millabogados.com en wrangler.jsonc). El remitente
+// A dónde llegan las respuestas a los acuses: MAIL_REPLY_TO (contacto@millabogados.mx en wrangler.jsonc). El remitente
 // (MAIL_FROM, en el subdominio de envío) no tiene buzón: sin Reply-To, la respuesta de la persona se perdería. Si
 // MAIL_REPLY_TO falta o no es válida, las respuestas van a los mismos correos que reciben los avisos (MAIL_TO).
 const replyToAcuse = (env) => {
@@ -870,7 +870,7 @@ function validateCommon(body) {
 // ---------- Rutas ----------
 // El Buzón Jurídico ya no existe. La ruta contesta para quien tenga abierta una página vieja y para los robots que la
 // recuerden, sin leer el cuerpo ni llamar a Turnstile o a D1: por aquí no entra ningún dato.
-const BUZON_RETIRADO = 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a socios@millabogados.com.';
+const BUZON_RETIRADO = 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a contacto@millabogados.mx.';
 
 async function handleAdvisoryGet(env, url) {
   const recipient = url.searchParams.get('recipient') || '';

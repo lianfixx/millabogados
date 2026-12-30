@@ -17,50 +17,44 @@ fracción II). Es el dato que le falta al Aviso, y sin eso no conviene recibir d
 Con el domicilio, Claude cambia tres lugares en el mismo commit: el Aviso (sección 01, con versión nueva), el aviso simplificado de la
 agenda (`public/assets/app.js`) y los Términos (sección 06).
 
-### 2. millabogados.com abre la página nueva (autorizado el 30-dic-2026, en curso)
+### 2. Crea el correo contacto@millabogados.mx
 
-El sitio viejo sigue en línea, Google lo puede mostrar y tus perfiles de Instagram y LinkedIn mandan ahí. Tiene el formulario que pediste
-quitar, y lo que alguien escriba en él no llega a tu bandeja nueva. ChatGPT sólo deja esconderlo con un plan de pago, así que se mueve el
-DNS a Cloudflare. El dominio y el correo `socios@millabogados.com` se quedan en IONOS, y el correo se copia igual que está.
+La página nueva ya está preparada para mostrarlo, y no se publica hasta que reciba correo. Si se publicara antes, los mensajes rebotarían.
 
-**Lo que falta de ti:**
+1. Entra a `my.ionos.mx` con la cuenta nueva y abre «Menú» › «E-mail» › «Crear nueva dirección de e-mail» › «Mail Basic».
+2. Escribe `contacto`, elige `millabogados.mx`, pon una contraseña dos veces y toca «Guardar». No marques extras. Si en lugar de crearlo
+   aparece «Pedir», detente, porque eso cobra.
+3. Entra al Webmail de IONOS con ese correo. Mándale un mensaje desde tu Gmail y contéstalo.
 
-1. Un «sí» para que Claude haga una llave de Cloudflare sólo para esto. La que usa hoy no puede dar de alta dominios.
-2. La lista de registros de IONOS. Entra a `my.ionos.mx` › «Menú» › «Dominios & SSL», toca los tres puntos junto a `millabogados.com` y
-   elige «DNS». Manda capturas de toda la lista. No toques nada ahí. Desde fuera se encontraron los registros del correo y de la página,
-   pero la lista completa sólo se ve en tu cuenta.
-3. Cuando Claude te dé dos nombres, en ese mismo menú de tres puntos elige «Servidores DNS» › «Usar servidores DNS personalizados», pégalos
-   en los dos primeros campos, deja vacíos los otros y toca «Guardar». Puede tardar hasta 48 horas. Se regresa con «Restablecer la
-   configuración».
+Para tenerlo en el iPhone, «Configuración» › «Apps» › «Mail» › «Cuentas de Mail» › «Agregar cuenta». Escribe el correo, toca «Siguiente» ›
+«Agregar otra cuenta» › «Cuentas de Mail» y elige «IMAP». Entrante `imap.ionos.mx`, saliente `smtp.ionos.mx`; en los dos el usuario es el
+correo completo y la contraseña, la del buzón.
 
-**Lo que puede pasar con la página.** El sitio de ChatGPT también corre sobre Cloudflare y tiene registrado `millabogados.com`, sin `www`.
-Mientras ChatGPT no lo suelte, esa dirección puede seguir abriendo el sitio viejo aunque el cambio esté bien hecho. `www.millabogados.com` no
-está registrado allá, así que lo más probable es que abra la página nueva desde el principio. Si la dirección sin `www` no se libera, Claude
-deja `www.millabogados.com` como la principal y te da el mensaje para pedirle a ChatGPT que suelte el dominio.
+### 3. Conecta millabogados.mx
 
-**No uses «Delete site» en ChatGPT:** no se puede deshacer y ahí pueden estar los mensajes de su formulario.
+En Cloudflare ya están el dominio, los registros del correo y la página. Falta que IONOS mande el dominio para allá, y eso sólo se hace desde
+tu cuenta. **Hazlo antes del 27-ene-2027**, porque Cloudflare borra los dominios que pasan 28 días sin conectarse.
 
-### 3. Compra millabogados.mx en Cloudflare
+1. En IONOS, «Menú» › «Dominios & SSL», toca los tres puntos junto a `millabogados.mx` y elige «Servidores DNS».
+2. Elige «Usar servidores DNS personalizados».
+3. En «Servidor DNS 1» escribe `alfred.ns.cloudflare.com` y en «Servidor DNS 2», `zelda.ns.cloudflare.com`. Deja vacíos los otros y toca
+   «Guardar».
+4. Avísale a Claude que ya quedaron el correo y los servidores. Él publica la página con el correo nuevo y comprueba todo.
 
-Al comprarlo ahí ya queda en tu cuenta y no hay que mover nada entre servicios.
+Suele tardar unas horas y puede llegar a 72. No borres registros en IONOS. Para regresar, ahí mismo, «Restablecer la configuración».
 
-1. Entra a `dash.cloudflare.com` y abre la página «Register domains».
-2. Escribe `millabogados.mx` y toca «Search». Si no aparece en la lista, no está disponible: avísale a Claude antes de elegir otro.
-3. Toca «Purchase». En «Payment option» elige cuántos años. El precio sale ahí, antes de pagar.
-4. Escribe tus datos de contacto **sin acentos y sin ñ**, porque el formulario no los acepta. Usa un correo que revises. El
-   registro puede mostrar esos datos al público; Cloudflare los oculta sólo cuando el registro del `.mx` lo permite.
-5. Revisa que la renovación automática te convenga. Viene encendida.
-6. Elige con qué pagas y toca «Complete purchase». El pago no se devuelve.
-7. Abre el correo de verificación que te llega y confirma. Si no lo haces, suspenden el dominio.
+### 4. Cierra el rastro de millabogados.com
 
-### 4. Conecta el dominio al sitio
+Google ya recibió la solicitud de ocultarlo (30-dic-2026). Dura unos seis meses y se cancela en Search Console › «Retirada de URLs». Eso lo
+quita del buscador, no de internet. Quien escriba la dirección todavía ve el sitio viejo, con el formulario que pediste quitar.
 
-1. En Cloudflare abre «Workers & Pages» y elige `millabogados`.
-2. Entra a «Settings» › «Domains & Routes» › «Add» › «Custom Domain».
-3. Escribe `millabogados.mx` y toca «Add Custom Domain».
-4. Repite los pasos 2 y 3 con `www.millabogados.mx`.
-5. Avísale a Claude. Él comprueba el sitio y revisa que Google ya pueda encontrarlo.
-6. Cambia el enlace de tu perfil de Instagram y de la página de LinkedIn a `https://millabogados.mx`.
+1. **Un «sí» para borrar el sitio viejo.** Tu plan de ChatGPT ya no deja administrarlo, y para ese caso OpenAI lo borra si el dueño lo pide a
+   su Soporte. No se puede deshacer, así que antes Claude guarda en privado lo que tenga dentro. No contrates Plus todavía; OpenAI no asegura
+   que con eso regrese el control.
+2. **Cambia las cuentas que usen un correo del dominio anterior** y activa en ellas la verificación en dos pasos.
+3. **Cuando `millabogados.mx` abra**, cambia el enlace de Instagram («Editar perfil» › «Enlaces», desde el celular) y el de la página de
+   LinkedIn («Editar página») a `https://millabogados.mx`.
+4. **Lo demás del dominio anterior** está en la conversación con Claude del 30-dic-2026. No va aquí porque este repositorio es público.
 
 ### 5. Pide una cita de prueba desde tu teléfono
 
@@ -105,7 +99,7 @@ bandeja se revisa dos veces por día hábil (`docs/OPERACION.md`).
 
 ### 8. Pon el código civil en tu contrato de servicios
 
-El Aviso (4.7) y los Términos (1.6) ya dicen que los contratos de la firma se rigen por el Código Civil del Estado de México, como
+El Aviso y los Términos ya dicen que los contratos de la firma se rigen por el Código Civil del Estado de México, como
 decidiste. Lo que obliga a tu cliente es el contrato, así que debe decirlo. Propuesta para que la revises:
 
 > Este contrato y las acciones que deriven de él, incluida su prescripción, se rigen por el Código Civil del Estado de México. Las partes
@@ -126,15 +120,10 @@ decidiste. Lo que obliga a tu cliente es el contrato, así que debe decirlo. Pro
   la institución y el número de cédula en el Estado de México (art. 3.36 del Código Administrativo). La cédula de Erika ya está en el sitio.
 - **Lo laboral.** Di si la firma atiende también a trabajadores. Hoy el sitio le habla a la empresa, y en la agenda el tema se
   llama «Trabajo, contratos o negocios».
-- **Figura de la firma.** El sitio dice «Socio Director» y el correo es `socios@`. Si no hay una sociedad constituida, conviene
+- **Figura de la firma.** El sitio dice «Socio Director». Si no hay una sociedad constituida, conviene
   decir quién responde ante el cliente; el Aviso y los Términos ya dicen que es Yohualli Emiliano García Milla.
 - **¿La atención es sólo digital?** El sitio no lo afirma. Si es así, se dice.
 - **Fotos del equipo** y el colegio o la barra a la que pertenecen, si los hay.
-- **El correo público.** Decide si `contacto@millabogados.mx` reemplaza a `socios@millabogados.com`. Necesita el dominio y una
-  cuenta de correo contratada, con sus registros en «DNS only». Claude lo cambia en las páginas (enlaces y datos
-  estructurados), el Aviso (versión nueva), los Términos, `public/assets/app.js`, `src/worker.js` y `MAIL_TO` y
-  `MAIL_REPLY_TO` de `wrangler.jsonc`, todo en el mismo commit. El correo viejo se conserva, porque está en avisos ya
-  aceptados.
 - **El Box se borra el 24-ene-2027** si sigue dormido. Ahí están los respaldos de las bases, de cuando no había citas reales, y
   las copias locales de los secretos, que en Cloudflare siguen cargados. El sitio y el Panel de MILLA no lo necesitan. Revisa
   si guardas ahí algo de otros proyectos.
@@ -166,9 +155,10 @@ decidiste. Lo que obliga a tu cliente es el contrato, así que debe decirlo. Pro
 - **Al publicar:** marcador de Time Travel, migraciones si falta alguna, `panel-milla` si cambió y después el sitio, con los
   comandos para la nube (`docs/CLOUDFLARE.md`). Antes, contar otra vez los mensajes guardados en la base; el 29-dic-2026 eran 0.
   **No publicar los commits b8ee94e ni 5fd78e4: no arrancan.**
-- **`millabogados.com`:** con el «sí» de Emi, seguir «2» de arriba y `docs/CLOUDFLARE.md` › «millabogados.com».
-- **Dominio:** cuando `millabogados.mx` esté conectado, comprobar el sitio y seguir los pasos de `docs/CLOUDFLARE.md`. Antes de
-  apagar la dirección de `workers.dev`, cambiar la dirección que revisa la tarea programada «Bandeja de MILLA».
+- **`millabogados.mx`:** cuando Emi avise, comprobar que `contacto@millabogados.mx` recibe, publicar este commit y seguir `docs/CLOUDFLARE.md` ›
+  «El dominio `millabogados.mx`». Antes de apagar la dirección de `workers.dev`, cambiar la que revisa la tarea programada «Bandeja de MILLA».
+- **`millabogados.com`:** con el «sí» de Emi, el orden está en `docs/CLOUDFLARE.md` › «`millabogados.com`, el dominio anterior». Volver a pedir a
+  Google que lo oculte en junio de 2027 si el sitio viejo sigue abierto. La ficha de MILLA en la Matriz todavía da el correo anterior.
 - **Correo automático:** cuando exista el dominio, activar un solo proveedor. Hay dos caminos: Cloudflare Email Service, que
   está en beta y pide el dominio en Cloudflare y el plan Workers de pago, o Resend (`docs/CLOUDFLARE.md` › «Correo automático»). En el
   mismo cambio va el Aviso con el proveedor que quede. Si es Resend, la supresión de un folio con correos enviados debe

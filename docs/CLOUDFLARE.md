@@ -1,6 +1,6 @@
 # MILLA ABOGADOS en Cloudflare
 
-Actualizado: 29 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI Sites (`millabogados.com`) por un Worker de Cloudflare en la cuenta de Emi. Dominio final previsto: `millabogados.mx` (pendiente de conectar).
+Actualizado: 30 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI Sites (`millabogados.com`) por un Worker de Cloudflare en la cuenta de Emi. Dominio de la firma: `millabogados.mx`, registrado el 30-dic-2026 en IONOS, con su DNS preparado en Cloudflare.
 
 ## Qué corre dónde
 
@@ -143,64 +143,52 @@ node --input-type=module -e '
 
 - **Restaurar en una base nueva** (cuenta nueva o base borrada): crear la base vacía y, sin aplicar antes las migraciones (el respaldo trae el esquema), `npx wrangler d1 execute millabogados --remote --file <respaldo.sql>`; después, `npx wrangler d1 migrations list millabogados --remote` no debe mostrar migraciones pendientes. Una base borrada por error se recupera con `undelete` sólo dentro de los 7 días siguientes.
 
-## Conectar el dominio `millabogados.mx` (cuando Emi lo decida)
+## El dominio `millabogados.mx`
 
-1. Emi compra `millabogados.mx` en Cloudflare Registrar (`docs/PENDIENTES.md`, paso 3, con el nombre de cada botón). Un dominio comprado ahí ya usa los servidores de nombres de Cloudflare y su zona queda en la misma cuenta, así que no hay que cambiar nada en otro servicio (Registrar › Register a new domain, consultada el 29-dic-2026). Si lo compra en otro registrador: «Domains» › «Onboard a domain» › plan Free, poner en ese registrador los dos servidores que da Cloudflare y esperar a que el dominio diga «Active».
-2. Si el dominio vino de otro registrador, borrar en DNS › Records los registros A, AAAA o CNAME que haya dejado en `millabogados.mx` y en `www`: Cloudflare no crea un dominio personalizado sobre un hostname que ya tiene un CNAME. No se tocan MX ni TXT. En seguida, en el Worker › Settings › Domains & Routes › Add › Custom Domain, se dan de alta `millabogados.mx` **y** `www.millabogados.mx`, uno tras otro. Un agente sólo puede hacerlo si su token tiene permiso para editar rutas de Workers y DNS.
-3. Turnstile: `millabogados.mx` ya está en el widget «MILLA ABOGADOS sitio» desde que se creó. `www` no hace falta, porque redirige antes de cargar la página.
-4. Search Console: verificar por TXT y enviar `https://millabogados.mx/sitemap.xml`.
-5. Probar la vista previa en developers.facebook.com/tools/debug, linkedin.com/post-inspector y WhatsApp.
+Emi lo registró el 30-dic-2026 en una cuenta nueva de IONOS, con el correo «Mail Basic». El registro y el correo se quedan en IONOS; el DNS se
+sirve desde Cloudflare, porque un Worker sólo puede tener dominio propio si la zona está en la misma cuenta.
 
-El correo automático se activa después, con un solo proveedor (ver «Correo automático»). Si Emi decide usar `contacto@millabogados.mx`, los pasos y los lugares donde cambia la dirección están en `docs/PENDIENTES.md`.
+**Hecho el 30-dic-2026, por API:**
 
-**`www` y el dominio actual.** El Worker ya redirige con 301 `www.millabogados.mx` a `millabogados.mx` (`SITE_HOST`), así que basta con dar de alta los dos dominios personalizados. Cuando `millabogados.mx` responda con certificado válido:
+- Zona `millabogados.mx`, `type: full`, plan Free. Servidores asignados: `alfred.ns.cloudflare.com` y `zelda.ns.cloudflare.com`.
+- Ocho registros de correo, en «DNS only». Siete son iguales a los que IONOS creó: MX `mx00.ionos.mx` y `mx01.ionos.mx`, SPF, los DKIM `s1-ionos` y
+  `s2-ionos`, `_dmarc` y `autodiscover`. El octavo es el DKIM `s42582890`, que la ayuda de IONOS pide cuando el DNS está en otro proveedor. No se copió la página de estacionamiento de IONOS ni `_domainconnect`.
+- Dominios personalizados del Worker `millabogados`: la raíz y `www`. Se pueden dar de alta con la zona en «pending». No llevan `routes` en
+  `wrangler.jsonc`.
+- Ajustes, para que Cloudflare no cambie la página ni el `robots.txt`: Email Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Speed Brain, Web
+  Analytics, Bot Fight Mode y el `robots.txt` administrado, apagados. Caché del navegador, la que manda el Worker. `Always Use HTTPS` encendido y TLS 1.2 como mínimo.
+- Turnstile ya aceptaba `millabogados.mx` y sus subdominios.
+- Sin DNSSEC, Email Routing ni Email Sending. Los dos últimos cambian los MX y el SPF.
 
-1. **`millabogados.com` y `www.millabogados.com` pasan a `https://millabogados.mx` con 301**, para no perder a quien tenga guardada la dirección vieja ni lo que Google ya conoce. El correo `socios@millabogados.com` sigue en IONOS: los registros MX, el SPF de la raíz y los de `avisos` no se tocan. Antes del cambio, Emi guarda una captura de la zona DNS de IONOS; después, comprueba que los MX sigan iguales y se manda un correo de prueba.
-2. **Cómo se hace la redirección.** La hace el Worker con `HOSTS_ANTERIORES`, una vez que el DNS de `millabogados.com` esté en Cloudflare (sección siguiente). No hace falta la redirección de IONOS ni una regla aparte.
-3. **El sitio de ChatGPT Sites** no se puede esconder con el plan gratuito. Su formulario de contacto sigue recibiendo mensajes que no llegan a la bandeja hasta que el dominio apunte aquí (`docs/PENDIENTES.md`, paso 2). Borrarlo de forma definitiva, sólo después de comprobar la redirección desde un teléfono fuera de la red de la oficina y de guardar los mensajes que tenga.
-4. En Search Console, la herramienta «Cambio de dirección» de la propiedad vieja a la nueva (Google la pide junto con las redirecciones 301).
+**Falta:** que Emi ponga los dos servidores en IONOS (`docs/PENDIENTES.md`, paso 3) antes del 27-ene-2027, porque en el
+plan Free una zona sin activar se borra a los 28 días. Después:
 
-### millabogados.com abre la página nueva, antes de comprar el `.mx`
+1. Comparar otra vez los registros de correo de IONOS con los de Cloudflare. Al crear un buzón, IONOS puede agregar alguno.
+2. Con la zona «Active», revisar el certificado, `https` con y sin `www`, y que la raíz no lleve `noindex`.
+3. Probar un correo de entrada y otro de salida.
+4. Search Console: alta de la propiedad con un TXT en Cloudflare y envío de `https://millabogados.mx/sitemap.xml`.
+5. Vista previa en developers.facebook.com/tools/debug, linkedin.com/post-inspector y WhatsApp.
 
-Autorizado por Emi el 30-dic-2026. Se mueve sólo el DNS a Cloudflare (Free); el registro del dominio y el correo se quedan en IONOS.
-La redirección de IONOS no sirve hoy: `https://www` ya falla y el sitio viejo mandó HSTS por dos años con subdominios.
+Para volver atrás, IONOS › «Servidores DNS» › «Restablecer la configuración».
 
-**El riesgo de la raíz.** ChatGPT Sites registró `millabogados.com` como dominio personalizado (custom hostname) en su propia zona de
-Cloudflare. En la prioridad de Cloudflare, ese registro gana a los DNS de la zona propia, así que la raíz puede seguir mostrando el sitio
-viejo con todo bien configurado. `www` no está registrado allá. La documentación no deja claro si se libera solo al cambiar el DNS. Para saber
-quién responde, el Worker manda `x-frame-options: DENY` y el sitio viejo `SAMEORIGIN`.
+**Llave.** Se hizo con una llave temporal autorizada por Emi. Sólo alcanza la
+zona `millabogados.mx`, con permisos de zona, DNS, ajustes, bots y lectura de certificados. Vence el 29-ene-2027.
 
-**Permisos.** El token de las sesiones en la nube lee zonas y edita Workers. No crea zonas (lo rechazó el 30-dic-2026), no edita DNS y no
-cambia los dominios del widget de Turnstile. Hacen falta, por zona, Zone, DNS, Zone Settings y Bot Management en Edit y SSL and Certificates
-en Read; por cuenta, Workers Scripts y Turnstile en Edit. Sin facturación. Para crear la zona el token abarca todas las zonas de la cuenta;
-creada la zona, se restringe a `millabogados.com`.
+**Si el dominio vuelve a cambiar:** `node tools/cambiar-dominio.mjs <dominio>`, con el anterior en `HOSTS_ANTERIORES`. El Worker manda cada
+dirección anterior a la misma ruta del dominio nuevo con un solo 301.
 
-1. Emi manda la lista completa de DNS de IONOS. Se compara con lo que responde el DNS público.
-2. Crear la zona (`type: full`, sin escaneo) y confirmar que el plan sea Free. Copiar los registros, todos en «DNS only»:
-   - Raíz: los dos A de hoy (con el proxy encendido darían error 1000), los dos MX de IONOS, el SPF y la verificación de Google.
-   - `www`: A, AAAA, los dos MX, el SPF, `autodiscover.www` y los dos DKIM.
-   - Resend: MX y TXT de `send.mail`, y `resend._domainkey.mail`.
-   - Fuera: `impulso-libre` y su verificación (apunta a un sitio que ya no abre), `_domainconnect` y las verificaciones de ChatGPT.
-   Sin DNSSEC, Email Routing ni Email Sending: cambiarían el correo.
-3. Apagar lo que toca el HTML o la política de seguridad: Email Obfuscation, Web Analytics, Speed Brain, Rocket Loader, Bot Fight Mode y el
-   `robots.txt` administrado. `browser_cache_ttl` en 0, TLS mínimo 1.2, `always_use_https` encendido.
-4. Preguntar a los dos servidores asignados por cada registro y compararlo con IONOS. Si algo no coincide, no se sigue.
-5. Emi cambia los servidores DNS en IONOS. Hasta 48 horas. En IONOS no se borra nada.
-6. Con la zona «Active» y el certificado universal activo, probar un correo de entrada y uno de salida en `socios@`.
-7. Agregar `millabogados.com` al widget «MILLA ABOGADOS sitio» sin quitar los que tiene. Cubre también `www`.
-8. Con el «sí» de Emi para borrar los A y AAAA viejos: primero `www`, con `PUT /accounts/{cuenta}/workers/domains`; comprobado, la raíz. Sin
-   `routes` en `wrangler.jsonc`, porque el siguiente deploy podría deshacerlos. MX y TXT no se tocan.
-9. En cuanto responda el Worker: `node tools/cambiar-dominio.mjs millabogados.com`, `npm test`, `npm run check` y publicar.
-10. Si la raíz sigue en el sitio viejo: `node tools/cambiar-dominio.mjs www.millabogados.com`, con `HOSTS_ANTERIORES` = `millabogados.com`, y
-    pedir a soporte de OpenAI que suelte sólo el dominio, sin borrar el sitio. Revisar la raíz durante dos semanas.
-11. Probar `https` con y sin `www`, una cita, y otra vez el correo.
+### `millabogados.com`, el dominio anterior
 
-Para volver atrás, IONOS › Servidores DNS › «Restablecer la configuración» (no «Restablecer configuración del dominio», que borra registros).
-Antes, exportar la zona de Cloudflare: en el plan Free se borra a los 7 días de quedar sin uso.
+La firma ya no lo usa y su DNS no se administra desde aquí, así que no hay redirección. Su página sigue en ChatGPT Sites. El correo
+`socios@millabogados.com` deja de ser de la firma, y una prueba impide que vuelva a las páginas.
 
-Cuando exista `millabogados.mx`, `node tools/cambiar-dominio.mjs millabogados.mx` y `HOSTS_ANTERIORES` =
-`millabogados.com, www.millabogados.com`: el Worker manda cada dirección vieja a la misma ruta del dominio nuevo con un solo 301, sin reglas de
-redirección aparte. Los Custom Domains de `millabogados.com` se quedan puestos.
+- **Google.** El 30-dic-2026 se envió, desde la propiedad verificada de Emi, la retirada temporal de todo el prefijo
+  `https://millabogados.com/`. Dura unos seis meses y se puede cancelar. Sólo funciona mientras el sitio responda: con un 404 la solicitud
+  termina, y las páginas salen solas del índice.
+- **El sitio de ChatGPT.** Sites no está en los planes Free ni Go. La ayuda de OpenAI (artículo 20001339) dice que quien bajó de plan y perdió la
+  configuración puede pedir a Soporte la eliminación permanente. Con el «sí» de Emi se guarda en privado lo que tenga, se piden por separado
+  borrar el sitio y soltar el dominio, y se revisa otra vez antes de autorizar el borrado. Nada de eso entra al repositorio.
+- **Si el dominio vuelve a la firma,** su DNS pasa a Cloudflare y va en `HOSTS_ANTERIORES`.
 
 ## Correo automático
 
@@ -213,16 +201,16 @@ El que se elija se nombra en el Aviso de Privacidad en el mismo commit. Mientras
 
 ### Resend
 
-Los correos salen de un subdominio propio, `avisos.millabogados.com`, con el remitente `MILLA ABOGADOS <citas@avisos.millabogados.com>`. Si para entonces `millabogados.mx` ya es el dominio de la firma, se usa `avisos.millabogados.mx` y cambian los registros de los pasos 1 a 3. Resend recomienda enviar desde un subdominio, y así el correo de la firma (`socios@millabogados.com`, en IONOS) queda aparte: sus registros MX y SPF no se tocan, y un rebote de un acuse no afecta su reputación.
+Los correos salen de un subdominio propio, `avisos.millabogados.mx`, con el remitente `MILLA ABOGADOS <citas@avisos.millabogados.mx>`. Resend recomienda enviar desde un subdominio, y así el correo de la firma (`contacto@millabogados.mx`, en IONOS) queda aparte: sus registros MX y SPF no se tocan, y un rebote de un acuse no afecta su reputación.
 
-Qué se envía: por cada cita, un aviso a la firma (`MAIL_TO`, con Reply-To al correo de la persona) y un acuse a la persona (como máximo uno cada 24 h por correo), los dos en texto simple y sin seguimiento de aperturas ni de clics. El acuse invita a responder: como la dirección de envío no tiene buzón, lleva Reply-To a `MAIL_REPLY_TO` (`socios@millabogados.com`; si faltara o no fuera válida, a `MAIL_TO`). La bandeja guarda el resultado por folio como `firma:<estado>;acuse:<estado>` (`sent`, `failed`, `not_configured` u `omitido`). El tope de un acuse cada 24 h es atómico: antes de enviarlo, una sola sentencia deja el folio en `acuse:reservado` sólo si ningún otro folio de ese correo de las últimas 24 h lo envió o lo tiene reservado; el resultado final reemplaza la reserva, y un envío fallido la libera. Si la invocación se corta después de la reserva y antes de anotar el resultado, el folio se queda con `acuse:reservado` y no se sabe si el acuse salió: pudo cortarse antes o después de que Resend lo aceptara (se revisa en Resend). En los dos casos ese correo no recibe otro acuse en 24 h, porque la reserva cuenta como enviado; la bandeja lo dice así («no se confirmó el envío y pudo salir o no»), sin afirmar que no se mandó. Un acuse `omitido` no se envió porque en las últimas 24 h otro folio de ese correo ya lo envió o lo tenía reservado. Mientras el acuse está reservado todavía no hay resultado del aviso a la firma (se anotan juntos): si sigue así, la bandeja pide revisar si el aviso llegó al buzón de la firma.
+Qué se envía: por cada cita, un aviso a la firma (`MAIL_TO`, con Reply-To al correo de la persona) y un acuse a la persona (como máximo uno cada 24 h por correo), los dos en texto simple y sin seguimiento de aperturas ni de clics. El acuse invita a responder: como la dirección de envío no tiene buzón, lleva Reply-To a `MAIL_REPLY_TO` (`contacto@millabogados.mx`; si faltara o no fuera válida, a `MAIL_TO`). La bandeja guarda el resultado por folio como `firma:<estado>;acuse:<estado>` (`sent`, `failed`, `not_configured` u `omitido`). El tope de un acuse cada 24 h es atómico: antes de enviarlo, una sola sentencia deja el folio en `acuse:reservado` sólo si ningún otro folio de ese correo de las últimas 24 h lo envió o lo tiene reservado; el resultado final reemplaza la reserva, y un envío fallido la libera. Si la invocación se corta después de la reserva y antes de anotar el resultado, el folio se queda con `acuse:reservado` y no se sabe si el acuse salió: pudo cortarse antes o después de que Resend lo aceptara (se revisa en Resend). En los dos casos ese correo no recibe otro acuse en 24 h, porque la reserva cuenta como enviado; la bandeja lo dice así («no se confirmó el envío y pudo salir o no»), sin afirmar que no se mandó. Un acuse `omitido` no se envió porque en las últimas 24 h otro folio de ese correo ya lo envió o lo tenía reservado. Mientras el acuse está reservado todavía no hay resultado del aviso a la firma (se anotan juntos): si sigue así, la bandeja pide revisar si el aviso llegó al buzón de la firma.
 
 Orden para activarlo (publicar `MAIL_FROM` antes de que Resend verifique el dominio haría que cada envío falle con 403 y los folios queden en `failed`):
 
-1. **Emi verifica el dominio en Resend.** Cuenta en Resend con `socios@millabogados.com` y segundo factor; en Domains › Add Domain, `avisos.millabogados.com`, región North Virginia (`us-east-1`), sin seguimiento ni recepción. En el DNS de IONOS agrega, sin tocar los MX ni el SPF de `@`: MX y TXT (SPF) en `send.avisos`, el TXT de DKIM en `resend._domainkey.avisos` (los valores exactos los da Resend; si Resend muestra dos CNAME en `send.avisos` y `rsend.avisos`, van esos en lugar del MX y el TXT de `send.avisos`) y `_dmarc` con `v=DMARC1; p=none;` (hoy no existe). Espera a que Resend diga «Verified»: suele tardar menos de 15 minutos y puede tardar hasta 72 horas.
-2. **Emi crea la clave y la pone como secreto.** Resend › API Keys › Create API Key con «Sending access» limitada a `avisos.millabogados.com`; en Cloudflare, Workers & Pages › `millabogados` › Settings › Variables and Secrets › Add › tipo Secret, nombre `RESEND_API_KEY`, y Deploy. La clave sólo se ve una vez en Resend y no se copia a ningún otro lado. Publicar después con `wrangler deploy` (también con `--secrets-file`) no la borra: los secretos se conservan entre publicaciones. Comprobar con `npx wrangler secret list`, que sólo muestra nombres.
-3. **Claude pone el remitente y publica.** `MAIL_FROM` = `MILLA ABOGADOS <citas@avisos.millabogados.com>` en `wrangler.jsonc` (no en el panel: las variables del panel se sobrescriben al publicar) y publica con el «sí» de Emi. El Aviso de Privacidad ya dice que Resend guarda en Estados Unidos una copia de cada correo durante 30 días y que los correos no llevan seguimiento de aperturas ni de clics.
-4. **Prueba.** Emi pide desde su celular una cita con un correo suyo real (no inventado: los rebotes cuentan contra la cuenta) y un texto que empiece con «PRUEBA». Deben llegar el acuse «Tu solicitud de asesoría · CITA-…» a su correo y el aviso «Asesoría por videollamada · … · CITA-…» a `socios@millabogados.com` (revisar también spam); al responder el acuse, la respuesta debe llegar a `socios@millabogados.com`. En la bandeja, el folio dice `firma:sent;acuse:sent` y en Resend › Emails los dos aparecen como «Delivered». Después, Emi le pasa el folio a Claude para limpiarlo en la bandeja y en el Panel, y borra los dos correos de su buzón.
+1. **Emi verifica el dominio en Resend.** Cuenta en Resend con `contacto@millabogados.mx` y segundo factor; en Domains › Add Domain, `avisos.millabogados.mx`, región North Virginia (`us-east-1`), sin seguimiento ni recepción. En el DNS de Cloudflare se agregan, en «DNS only» y sin tocar los MX ni el SPF de `@`: MX y TXT (SPF) en `send.avisos`, el TXT de DKIM en `resend._domainkey.avisos` (los valores exactos los da Resend; si Resend muestra dos CNAME en `send.avisos` y `rsend.avisos`, van esos en lugar del MX y el TXT de `send.avisos`). `_dmarc` ya existe. Espera a que Resend diga «Verified»: suele tardar menos de 15 minutos y puede tardar hasta 72 horas.
+2. **Emi crea la clave y la pone como secreto.** Resend › API Keys › Create API Key con «Sending access» limitada a `avisos.millabogados.mx`; en Cloudflare, Workers & Pages › `millabogados` › Settings › Variables and Secrets › Add › tipo Secret, nombre `RESEND_API_KEY`, y Deploy. La clave sólo se ve una vez en Resend y no se copia a ningún otro lado. Publicar después con `wrangler deploy` (también con `--secrets-file`) no la borra: los secretos se conservan entre publicaciones. Comprobar con `npx wrangler secret list`, que sólo muestra nombres.
+3. **Claude pone el remitente y publica.** `MAIL_FROM` = `MILLA ABOGADOS <citas@avisos.millabogados.mx>` en `wrangler.jsonc` (no en el panel: las variables del panel se sobrescriben al publicar) y publica con el «sí» de Emi. El Aviso de Privacidad ya dice que Resend guarda en Estados Unidos una copia de cada correo durante 30 días y que los correos no llevan seguimiento de aperturas ni de clics.
+4. **Prueba.** Emi pide desde su celular una cita con un correo suyo real (no inventado: los rebotes cuentan contra la cuenta) y un texto que empiece con «PRUEBA». Deben llegar el acuse «Tu solicitud de asesoría · CITA-…» a su correo y el aviso «Asesoría por videollamada · … · CITA-…» a `contacto@millabogados.mx` (revisar también spam); al responder el acuse, la respuesta debe llegar a `contacto@millabogados.mx`. En la bandeja, el folio dice `firma:sent;acuse:sent` y en Resend › Emails los dos aparecen como «Delivered». Después, Emi le pasa el folio a Claude para limpiarlo en la bandeja y en el Panel, y borra los dos correos de su buzón.
 
 **Si un envío falla.** El folio queda con `failed` y no se reintenta (a diferencia de la entrega al Panel). Workers Issues muestra `correo_fallido` con el código HTTP y el nombre del error de Resend, sin destinatarios ni contenido: `403 validation_error` (dominio sin verificar, o remitente de otro dominio), `429 daily_quota_exceeded` (cuota diaria agotada), `tiempo` si Resend no respondió en 8 s o `red` si no hubo conexión. El detalle de cada envío está en Resend › Emails y Logs.
 

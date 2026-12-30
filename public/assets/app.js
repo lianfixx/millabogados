@@ -11,7 +11,7 @@
   const finePointer = matchMedia('(pointer: fine)').matches;
   const UNA_COLUMNA = matchMedia('(max-width: 59.9375em)');
   const TZ = 'America/Mexico_City';
-  const CORREO = 'socios@millabogados.com';
+  const CORREO = 'contacto@millabogados.mx';
   const WHATSAPP = 'https://wa.me/525561490498';
 
   const limita = (v, a, b) => Math.min(b, Math.max(a, v));

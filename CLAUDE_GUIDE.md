@@ -8,9 +8,9 @@
 ## ¿Qué es esto?
 
 Sitio de **MILLA ABOGADOS**, firma jurídica boutique en Ciudad de México y Estado de México. Hoy se publica
-en `millabogados.milla-abogados.workers.dev` (con `noindex`); el dominio previsto es `millabogados.mx`
-(pendiente de compra). El sitio anterior, en ChatGPT Sites, sigue abierto en `millabogados.com`; qué hacer con él está en
-`docs/PENDIENTES.md`.
+en `millabogados.milla-abogados.workers.dev` (con `noindex`); el dominio de la firma es `millabogados.mx`,
+ya dado de alta en Cloudflare y a falta de cambiar los servidores DNS en IONOS. El sitio anterior, en ChatGPT Sites, sigue abierto en
+`millabogados.com`, que la firma ya no usa. Lo que falta está en `docs/PENDIENTES.md`.
 
 **La portada es la original de la firma** («Estrategia jurídica con rigor, claridad y visión.» y la escultura). La agenda está
 en su propia sección, Asesoría virtual, y es el único formulario.
@@ -21,7 +21,7 @@ llega al navegador es three.js, para la escultura, y se descarga después de que
 
 **Antes de cambiar cómo se ve, se mueve o se escribe algo, lee `DESIGN.md`** y actualízalo en el mismo commit.
 
-**Titular:** Yohualli Emiliano García Milla (Socio Director) · **Contacto público:** socios@millabogados.com · +52 55 6149 0498
+**Titular:** Yohualli Emiliano García Milla (Socio Director) · **Contacto público:** contacto@millabogados.mx · +52 55 6149 0498
 
 ---
 
@@ -34,7 +34,7 @@ millabogados/
 │   ├── servicios.html         ← Áreas de atención completas y la guía «si te pasa esto, empieza aquí»
 │   ├── diferenciadores.html   ← Qué significa cada diferenciador, cómo lo notas y qué no hacemos
 │   ├── servicios/*.html       ← Corporativo, Civil y Familiar, Laboral y Mercantil, Fiscal, Amparo
-│   ├── aviso-de-privacidad.html (versión 4.7), terminos-y-condiciones.html (versión 1.6), 404.html
+│   ├── aviso-de-privacidad.html (versión 4.8), terminos-y-condiciones.html (versión 1.7), 404.html
 │   ├── bandeja.html           ← Bandeja privada (citas); no se indexa
 │   ├── assets/site.css        ← Estilos. Las medidas y los colores están en `:root`, al principio
 │   ├── assets/app.js          ← Menú, agenda, Turnstile, áreas, luz del canto, onda al clic y animaciones
@@ -244,7 +244,7 @@ Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actu
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: citas, estados, notas, exportación, supresión ARCO y bitácora. La pestaña «Mensajes» sólo aparece si hay mensajes guardados del formulario anterior. Se revisa dos veces por día hábil. |
 | Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada…) también. Avisa de cada cita nueva a los usuarios activos que pueden verla y que encendieron los avisos en su dispositivo. |
-| Dominio | Hoy, `*.workers.dev` con `noindex`. En curso, mover el DNS de `millabogados.com` para que abra este sitio (`docs/PENDIENTES.md`, paso 2). `millabogados.mx`, pendiente de compra. |
+| Dominio | Hoy, `*.workers.dev` con `noindex`. `millabogados.mx` está en Cloudflare con el Worker conectado; falta que Emi cambie los servidores DNS en IONOS (`docs/PENDIENTES.md`, paso 3). |
 | Datos de la firma | Falta el domicilio. Cédula de Emi y universidades, sin prisa por decisión suya (29-dic-2026). Colegio, precio y fotos, opcionales (`docs/PENDIENTES.md`). |
 
 ---

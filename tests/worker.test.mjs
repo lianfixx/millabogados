@@ -71,7 +71,7 @@ function mockFetch(handlers) {
 
 beforeEach(() => {
   globalThis.fetch = realFetch;
-  env = { DB: makeD1(), ASSETS, SITE_HOST: 'millabogados.mx', MAIL_TO: 'socios@millabogados.com', BANDEJA_SIN_TURNSTILE: '1', HASH_SALT: 'sal-ficticia-de-pruebas' };
+  env = { DB: makeD1(), ASSETS, SITE_HOST: 'millabogados.mx', MAIL_TO: 'contacto@millabogados.mx', BANDEJA_SIN_TURNSTILE: '1', HASH_SALT: 'sal-ficticia-de-pruebas' };
   mockFetch([]);
 });
 
@@ -134,7 +134,7 @@ test('buzón retirado: /api/contact responde 410 a cualquier método, sin leer e
   env.TURNSTILE_SECRET = 'prueba';
   const { DB } = env;
   env.DB = { prepare: (sql) => assert.fail(`no debe consultar D1: ${sql}`), batch: () => assert.fail('no debe escribir en D1') };
-  const esperado = { ok: false, message: 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a socios@millabogados.com.' };
+  const esperado = { ok: false, message: 'Este formulario ya no está disponible. Agenda tu asesoría virtual o escríbenos por WhatsApp o a contacto@millabogados.mx.' };
   // Lo que mandaría una página vieja que se quedó abierta.
   const viejo = { category: 'Consulta inicial', matter: 'Fiscal', name: 'Persona Ficticia', email: 'persona@example.com', message: 'x'.repeat(100), thirdPartyDataDeclared: true, privacyAccepted: true, turnstileToken: 'tok' };
   for (const [method, body] of [['POST', viejo], ['GET'], ['PUT', viejo], ['DELETE'], ['OPTIONS']]) {
@@ -253,20 +253,20 @@ test('agenda: limita a 5 envíos por hora desde la misma conexión', async () =>
 test('agenda: envía aviso a la firma y acuse a la persona con Resend cuando está configurado', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-28T15:00:00Z') });
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const { data } = await call('/api/advisory', { method: 'POST', body: advisory({ requestedDate: '2026-12-29', requestedTime: '11:00' }) });
   assert.equal(data.delivery.email, 'sent');
   const enviados = calls.map((c) => JSON.parse(c.init.body));
-  assert.deepEqual(enviados.map((b) => b.to[0]).sort(), ['persona@example.com', 'socios@millabogados.com']);
-  const firm = enviados.find((b) => b.to[0] === 'socios@millabogados.com');
+  assert.deepEqual(enviados.map((b) => b.to[0]).sort(), ['contacto@millabogados.mx', 'persona@example.com']);
+  const firm = enviados.find((b) => b.to[0] === 'contacto@millabogados.mx');
   assert.equal(firm.reply_to, 'persona@example.com');
   assert.equal(firm.subject, `Asesoría por videollamada · Abogada Titular · 2026-12-29, 11 a. m. · ${data.reference}`);
   assert.match(firm.text, /^Tema: Fiscal$/m);
   assert.match(firm.text, /^Horario solicitado: martes 29 de diciembre de 2026, 11 a\. m\., hora de la Ciudad de México$/m);
   // El acuse invita a responder: la respuesta debe llegar a la firma, no al remitente (que no tiene buzón).
   const acuse = enviados.find((b) => b.to[0] === 'persona@example.com');
-  assert.deepEqual(acuse.reply_to, ['socios@millabogados.com']);
+  assert.deepEqual(acuse.reply_to, ['contacto@millabogados.mx']);
   assert.equal(acuse.subject, `Tu solicitud de asesoría · ${data.reference}`);
   assert.equal(acuse.text, [
     'Hola, Persona Ficticia:', '',
@@ -282,7 +282,7 @@ test('agenda: envía aviso a la firma y acuse a la persona con Resend cuando est
 
 test('agenda: el correo escribe la hora como se dice y la base guarda HH:MM', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const textos = { '09:00': '9 a. m.', '11:00': '11 a. m.', '13:00': '1 p. m.', '16:00': '4 p. m.' };
   assert.deepEqual(Object.keys(textos), SLOTS);
@@ -398,7 +398,7 @@ test('agenda: una fecha que no existe o un dato que no es texto responde 400, no
 
 test('agenda: el acuse no repite un nombre que parece una dirección y el aviso a la firma no admite renglones ajenos', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const correos = async (cambio) => {
     calls.length = 0;
@@ -505,7 +505,7 @@ test('agenda: si Cal.com falla, sigue con la agenda local, lo indica y no intent
   env.CAL_API_KEY = 'cal_prueba';
   env.CAL_EVENT_ERIKA = '123';
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([
     ['https://api.cal.com/', async () => new Response('fallo', { status: 500 })],
     ['https://api.resend.com/emails', async () => Response.json({ id: 'x' })],
@@ -521,7 +521,7 @@ test('agenda: si Cal.com falla, sigue con la agenda local, lo indica y no intent
   assert.ok(!calls.some((c) => c.url === 'https://api.cal.com/v2/bookings'), 'no intenta crear la reserva');
   const row = env.DB._db.prepare('SELECT cal_status FROM advisory_requests').get();
   assert.equal(row.cal_status, 'sin_consulta', 'queda para confirmar a mano y distinto de una reserva fallida');
-  const firm = calls.filter((c) => c.url.startsWith('https://api.resend.com/')).map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === 'socios@millabogados.com');
+  const firm = calls.filter((c) => c.url.startsWith('https://api.resend.com/')).map((c) => JSON.parse(c.init.body)).find((b) => b.to[0] === 'contacto@millabogados.mx');
   assert.match(firm.text, /no se comparó con tu calendario, así que verifica que esté libre antes de confirmar/);
   mockFetch([['https://api.cal.com/', async () => Promise.reject(new DOMException('tiempo', 'TimeoutError'))]]);
   assert.equal((await call(`/api/advisory?recipient=erika&start=${d}&end=${d}`)).data.source, 'local', 'un tiempo agotado tampoco rompe la agenda');
@@ -529,7 +529,7 @@ test('agenda: si Cal.com falla, sigue con la agenda local, lo indica y no intent
 
 test('servicios externos: Resend y Cal.com llevan límite de tiempo', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   env.CAL_API_KEY = 'cal_prueba';
   env.CAL_EVENT_ERIKA = '123';
   const d = firstOpenSlot();
@@ -1664,7 +1664,7 @@ test('limpieza: los intentos de acceso pierden la huella de conexión antes de 2
 
 test('acuse: sólo repite el nombre si parece un nombre y no se envía dos veces en 24 h al mismo correo', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const acuses = (correo) => calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] === correo);
   const [h1, h2, h3, h4] = horariosLibres(4);
@@ -1684,7 +1684,7 @@ test('acuse: sólo repite el nombre si parece un nombre y no se envía dos veces
   env.DB._db.prepare("UPDATE contact_messages SET created_at = '2026-01-01T00:00:00.000Z' WHERE email = 'escribio@example.org'").run();
   const d = await call('/api/advisory', { method: 'POST', body: advisory({ ...h4, email: 'escribio@example.org' }) });
   assert.equal(d.data.delivery.email, 'sent');
-  assert.equal(acuses('socios@millabogados.com').length, 4, 'los avisos a la firma no cambian');
+  assert.equal(acuses('contacto@millabogados.mx').length, 4, 'los avisos a la firma no cambian');
   await pedir({ ...h1, recipient: 'socios', topic: 'Alianzas estratégicas' }, { name: 'María José Pérez-López', email: 'otra@example.org' });
   assert.ok(acuses('otra@example.org')[0].text.startsWith('Hola, María José Pérez-López:'));
 });
@@ -2373,8 +2373,8 @@ test('bandeja: el resumen cuenta como rechazados por el Panel sólo los folios v
 
 test('correo: los acuses llevan Reply-To a MAIL_REPLY_TO y el aviso a la firma, el correo de la persona', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
-  env.MAIL_REPLY_TO = 'socios@millabogados.com';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
+  env.MAIL_REPLY_TO = 'contacto@millabogados.mx';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   const enviados = () => calls.map((c) => JSON.parse(c.init.body));
   const [h1, h2, h3, h4] = horariosLibres(4);
@@ -2383,11 +2383,11 @@ test('correo: los acuses llevan Reply-To a MAIL_REPLY_TO y el aviso a la firma, 
   assert.equal((await pedir(h2, 'otra@example.com')).data.delivery.email, 'sent');
   for (const correo of ['una@example.com', 'otra@example.com']) {
     const acuse = enviados().find((b) => b.to[0] === correo);
-    assert.equal(acuse.from, 'MILLA ABOGADOS <buzon@avisos.millabogados.com>');
-    assert.deepEqual(acuse.reply_to, ['socios@millabogados.com'], `acuse a ${correo}`);
+    assert.equal(acuse.from, 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>');
+    assert.deepEqual(acuse.reply_to, ['contacto@millabogados.mx'], `acuse a ${correo}`);
     assert.match(acuse.text, /responde/);
   }
-  const avisos = enviados().filter((b) => b.to[0] === 'socios@millabogados.com');
+  const avisos = enviados().filter((b) => b.to[0] === 'contacto@millabogados.mx');
   assert.deepEqual(avisos.map((b) => b.reply_to).sort(), ['otra@example.com', 'una@example.com'], 'el aviso a la firma responde a la persona');
   // Sin MAIL_REPLY_TO válida, las respuestas van a quien recibe los avisos, nunca al remitente.
   env.MAIL_TO = 'equipo@example.com';
@@ -2401,8 +2401,8 @@ test('correo: los acuses llevan Reply-To a MAIL_REPLY_TO y el aviso a la firma, 
 
 test('correo: un envío fallido queda en el registro con el código y el nombre del error de Resend, sin destinatarios ni contenido', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
-  let respuesta = () => Response.json({ name: 'validation_error', statusCode: 403, message: 'The avisos.millabogados.com domain is not verified (persona@example.com).' }, { status: 403 });
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
+  let respuesta = () => Response.json({ name: 'validation_error', statusCode: 403, message: 'The avisos.millabogados.mx domain is not verified (persona@example.com).' }, { status: 403 });
   mockFetch([['https://api.resend.com/emails', async () => respuesta()]]);
   const log = capturarErrores();
   try {
@@ -2438,10 +2438,10 @@ test('correo: un envío fallido queda en el registro con el código y el nombre 
   for (const dato of ['@', 'Persona Ficticia', 'CITA-', 'Recibimos', 'not verified', 'Asunto de prueba']) assert.ok(!todo.includes(dato), dato);
 });
 
-test('configuración: MAIL_FROM sigue vacío hasta verificar el dominio y las respuestas a los acuses van a socios@millabogados.com', () => {
+test('configuración: MAIL_FROM sigue vacío hasta verificar el dominio y las respuestas a los acuses van a contacto@millabogados.mx', () => {
   const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   assert.match(config, /"MAIL_FROM":\s*""/);
-  assert.match(config, /"MAIL_REPLY_TO":\s*"socios@millabogados\.com"/);
+  assert.match(config, /"MAIL_REPLY_TO":\s*"contacto@millabogados\.mx"/);
 });
 
 // ---------- Cuarta ronda del backend: supresión atómica, acuse reservado, motivo limpio y estado del Panel ----------
@@ -2560,7 +2560,7 @@ test('limpieza: vacía las notas que la versión anterior dejó en folios ya sup
 
 test('acuse: una ráfaga simultánea al mismo correo manda un solo acuse, desde una conexión o desde varias', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   env.DB = lento(env.DB);
   let fallar = '';
   mockFetch([['https://api.resend.com/emails', async (url, init) => {
@@ -2596,10 +2596,10 @@ test('acuse: una ráfaga simultánea al mismo correo manda un solo acuse, desde 
 
 test('acuse: la relación abogado-cliente se escribe con guion, como en el sitio', async () => {
   env.RESEND_API_KEY = 're_prueba';
-  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.com>';
+  env.MAIL_FROM = 'MILLA ABOGADOS <buzon@avisos.millabogados.mx>';
   mockFetch([['https://api.resend.com/emails', async () => Response.json({ id: 'x' })]]);
   await call('/api/advisory', { method: 'POST', body: advisory({ email: 'uno@example.org' }) });
-  const textos = calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] !== 'socios@millabogados.com').map((b) => b.text);
+  const textos = calls.map((c) => JSON.parse(c.init.body)).filter((b) => b.to[0] !== 'contacto@millabogados.mx').map((b) => b.text);
   assert.equal(textos.length, 1);
   assert.ok(textos[0].includes('relación abogado-cliente'), textos[0]);
   assert.ok(!textos[0].includes('–'), 'sin raya corta');

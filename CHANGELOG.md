@@ -2,6 +2,20 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-30 · millabogados.mx listo para conectarse, y el dominio anterior fuera del sitio y de Google
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 30/12/2026: «ya tengo dominio nuevo en IONOS, mail basic y quiero quitar el dominio anterior o que no aparezca».
+- Corrección: la entrada siguiente preparaba mover el DNS de `millabogados.com`. Ese plan queda sin efecto. Los pasos 2 a 4 de `docs/PENDIENTES.md` y la parte del dominio de `docs/CLOUDFLARE.md` se escribieron de nuevo.
+- Cloudflare, con una llave temporal autorizada por Emi y limitada a ese dominio: alta de `millabogados.mx` en el plan Free, sus registros de correo, los ajustes para que Cloudflare no altere la página y el Worker conectado a la raíz y a `www`. Falta que Emi cambie los servidores DNS en IONOS.
+- Google: desde la propiedad verificada de Emi se envió la retirada temporal de todo `millabogados.com`. Dura unos seis meses y se puede cancelar. El sitio viejo sigue abierto para quien escriba la dirección.
+- Cambio: el correo público pasa a `contacto@millabogados.mx` en las páginas, el Aviso (4.8), los Términos (1.7), la agenda, el Worker y su configuración. En el pie, el tamaño de los datos de contacto baja un poco para que el correo quepa en un renglón. Una prueba nueva impide que el dominio anterior vuelva a lo publicado.
+- Archivos: `public/` (versión `20261230a`), `src/`, `wrangler.jsonc`, `tests/`, `docs/`, `BACKEND_SPEC.md`, `CLAUDE_GUIDE.md`, `README.md`, este registro.
+- Verificación: `npm test` 154/154 y `npm run check` aprobado, con arranque en el motor real. El correo cabe en un renglón en 41 anchos de 320 a 1920 px, en Chromium, WebKit y Firefox. Los registros de correo de Cloudflare se compararon uno por uno con el DNS público de IONOS.
+- No publicado: el sitio en línea sigue con el correo anterior. Se publica cuando el buzón nuevo exista y reciba correo.
+- No comprobado: `millabogados.mx` abierto en un navegador, su certificado y un correo de ida y vuelta, porque el dominio todavía responde desde IONOS.
+- Pendiente: (Emi) `docs/PENDIENTES.md`, pasos 1 a 4.
+
 ## 2026-12-30 · todo listo para que millabogados.com abra la página nueva
 
 - Agente: Claude Code (sesión en la nube)
