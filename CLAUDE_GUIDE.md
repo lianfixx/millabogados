@@ -7,9 +7,8 @@
 
 ## ¿Qué es esto?
 
-Sitio de **MILLA ABOGADOS**, firma jurídica boutique en Ciudad de México y Estado de México. Hoy se publica
-en `millabogados.milla-abogados.workers.dev` (con `noindex`); el dominio de la firma es `millabogados.mx`,
-ya dado de alta en Cloudflare y a falta de cambiar los servidores DNS en IONOS. El sitio anterior, en ChatGPT Sites, sigue abierto en
+Sitio de **MILLA ABOGADOS**, firma jurídica boutique en Ciudad de México y Estado de México. Está en
+`https://millabogados.mx` desde el 31-dic-2026; `millabogados.milla-abogados.workers.dev` muestra lo mismo, con `noindex`. El sitio anterior, en ChatGPT Sites, sigue abierto en
 `millabogados.com`, que la firma ya no usa. Lo que falta está en `docs/PENDIENTES.md`.
 
 **La portada es la original de la firma** («Estrategia jurídica con rigor, claridad y visión.» y la escultura). La agenda está
@@ -240,11 +239,11 @@ Lo publicado sale de la rama `claude/gallant-knuth-m2wp1y`; `main` no se ha actu
 |---|---|
 | Agenda | Es el único formulario. Funciona en pruebas y en modo local; falta la primera cita desde el teléfono de Emi. Días hábiles sin días de descanso obligatorio, primera fecha según la hora, horario provisional y confirmación a mano. Cal.com al final. |
 | Contacto | Teléfono, WhatsApp y correo en el pie. El formulario de contacto se retiró el 29-dic-2026. |
-| Correo automático | Apagado. Ni la firma ni la persona reciben correo del sitio. Se activa un solo proveedor cuando exista el dominio (`docs/CLOUDFLARE.md` › «Correo automático»). |
+| Correo automático | Apagado. Ni la firma ni la persona reciben correo del sitio. El dominio ya está listo; se activa un solo proveedor (`docs/CLOUDFLARE.md` › «Correo automático»). |
 | Turnstile | Activo en producción. Falta la prueba de Emi en un navegador real. |
 | Bandeja privada | Funciona en `/bandeja`: citas, estados, notas, exportación, supresión ARCO y bitácora. La pestaña «Mensajes» sólo aparece si hay mensajes guardados del formulario anterior. Se revisa dos veces por día hábil. |
 | Panel de MILLA | Conectado: cada folio llega a `panel-milla` firmado y la supresión ARCO se propaga. El estado (confirmada, cancelada…) también. Avisa de cada cita nueva a los usuarios activos que pueden verla y que encendieron los avisos en su dispositivo. |
-| Dominio | Hoy, `*.workers.dev` con `noindex`. `millabogados.mx` está en Cloudflare con el Worker conectado; falta que Emi cambie los servidores DNS en IONOS (`docs/PENDIENTES.md`, paso 3). |
+| Dominio | `millabogados.mx`, en Cloudflare, con el registro y el correo en IONOS. `www` y `http` llegan ahí con un 301. La dirección de `workers.dev` sigue abierta con `noindex`. |
 | Datos de la firma | Falta el domicilio. Cédula de Emi y universidades, sin prisa por decisión suya (29-dic-2026). Colegio, precio y fotos, opcionales (`docs/PENDIENTES.md`). |
 
 ---

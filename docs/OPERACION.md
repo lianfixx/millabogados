@@ -68,7 +68,7 @@ deseado». El 29 de diciembre de 2026 no había ninguno.
   otro medio, o si hacen falta más, pídele que te responda por escrito que autoriza usarlos para su asunto y guarda esa
   respuesta (art. 7 de la LFPDPPP).
 - **El contrato debe decir que lo rige el Código Civil del Estado de México** (decisión de Emi, 29-dic-2026), con la conexión
-  real que lo justifica. La cláusula está en `docs/PENDIENTES.md`, paso 8. De eso depende cuánto tiempo hay que guardar los datos
+  real que lo justifica. La cláusula está en `docs/PENDIENTES.md`, paso 7. De eso depende cuánto tiempo hay que guardar los datos
   (ver «Solicitudes de derechos ARCO»).
 - No pidas contraseñas ni documentos sensibles por correo o WhatsApp sin acordar antes un medio seguro: el Aviso de
   Privacidad promete indicarle a la persona cuál es.

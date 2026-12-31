@@ -1,6 +1,6 @@
 # Pendientes del sitio de MILLA
 
-Estado al 30-dic-2026. Aquí sólo está lo que falta y quién lo hace. Se actualiza en cada cambio.
+Estado al 31-dic-2026. Aquí sólo está lo que falta y quién lo hace. Se actualiza en cada cambio.
 
 Los nombres entre «comillas» son los botones, tal como los da la ayuda oficial de cada servicio (consultada el 29-dic-2026) o
 la pantalla del propio sistema. Los de Cloudflare y ChatGPT están en inglés; si tu pantalla está en español, busca el que diga
@@ -17,69 +17,58 @@ fracción II). Es el dato que le falta al Aviso, y sin eso no conviene recibir d
 Con el domicilio, Claude cambia tres lugares en el mismo commit: el Aviso (sección 01, con versión nueva), el aviso simplificado de la
 agenda (`public/assets/app.js`) y los Términos (sección 06).
 
-### 2. Crea el correo contacto@millabogados.mx
+### 2. Pon tu contraseña al correo contacto@millabogados.mx
 
-La página nueva ya está preparada para mostrarlo, y no se publica hasta que reciba correo. Si se publicara antes, los mensajes rebotarían.
+El buzón ya existe y se probó de ida y vuelta con tu Gmail. Falta que pongas una contraseña tuya para poder entrar.
 
-1. Entra a `my.ionos.mx` con la cuenta nueva y abre «Menú» › «E-mail» › «Crear nueva dirección de e-mail» › «Mail Basic».
-2. Escribe `contacto`, elige `millabogados.mx`, pon una contraseña dos veces y toca «Guardar». No marques extras. Si en lugar de crearlo
-   aparece «Pedir», detente, porque eso cobra.
-3. Entra al Webmail de IONOS con ese correo. Mándale un mensaje desde tu Gmail y contéstalo.
+1. Entra a `my.ionos.mx`, abre «Menú» › «E-mail» y elige el contrato de `millabogados.mx`.
+2. En la fila de `contacto@millabogados.mx`, columna «Acciones», toca la rueda dentada y «Cambiar contraseña».
+3. Escribe la nueva y toca «Modificar contraseña». Si en algún momento aparece «Pedir», «Solicitar» o «Guardar y comprar», detente, porque
+   eso cobra. IONOS suele marcar solo un extra de IA.
 
 Para tenerlo en el iPhone, «Configuración» › «Apps» › «Mail» › «Cuentas de Mail» › «Agregar cuenta». Escribe el correo, toca «Siguiente» ›
 «Agregar otra cuenta» › «Cuentas de Mail» y elige «IMAP». Entrante `imap.ionos.mx`, saliente `smtp.ionos.mx`; en los dos el usuario es el
 correo completo y la contraseña, la del buzón.
 
-### 3. Conecta millabogados.mx
+De paso cambia la contraseña de la cuenta de IONOS, activa ahí la verificación en dos pasos y guarda las dos en tu gestor de contraseñas.
 
-En Cloudflare ya están el dominio, los registros del correo y la página. Falta que IONOS mande el dominio para allá, y eso sólo se hace desde
-tu cuenta. **Hazlo antes del 27-ene-2027**, porque Cloudflare borra los dominios que pasan 28 días sin conectarse.
-
-1. En IONOS, «Menú» › «Dominios & SSL», toca los tres puntos junto a `millabogados.mx` y elige «Servidores DNS».
-2. Elige «Usar servidores DNS personalizados».
-3. En «Servidor DNS 1» escribe `alfred.ns.cloudflare.com` y en «Servidor DNS 2», `zelda.ns.cloudflare.com`. Deja vacíos los otros y toca
-   «Guardar».
-4. Avísale a Claude que ya quedaron el correo y los servidores. Él publica la página con el correo nuevo y comprueba todo.
-
-Suele tardar unas horas y puede llegar a 72. No borres registros en IONOS. Para regresar, ahí mismo, «Restablecer la configuración».
-
-### 4. Cierra el rastro de millabogados.com
+### 3. Cierra el rastro de millabogados.com
 
 Google ya recibió la solicitud de ocultarlo (30-dic-2026). Dura unos seis meses y se cancela en Search Console › «Retirada de URLs». Eso lo
 quita del buscador, no de internet. Quien escriba la dirección todavía ve el sitio viejo, con el formulario que pediste quitar.
 
 1. **Un «sí» para borrar el sitio viejo.** Tu plan de ChatGPT ya no deja administrarlo, y para ese caso OpenAI lo borra si el dueño lo pide a
-   su Soporte. No se puede deshacer, así que antes Claude guarda en privado lo que tenga dentro. No contrates Plus todavía; OpenAI no asegura
-   que con eso regrese el control.
+   su Soporte. No se puede deshacer. Lo que tenía dentro ya se revisó y se guardó en privado. No contrates Plus todavía; OpenAI no asegura que
+   con eso regrese el control.
 2. **Cambia las cuentas que usen un correo del dominio anterior** y activa en ellas la verificación en dos pasos.
-3. **Cuando `millabogados.mx` abra**, cambia el enlace de Instagram («Editar perfil» › «Enlaces», desde el celular) y el de la página de
-   LinkedIn («Editar página») a `https://millabogados.mx`.
+3. **Instagram y LinkedIn.** `millabogados.mx` ya abre. Cambia el enlace de Instagram («Editar perfil» › «Enlaces», desde el celular) y el de la
+   página de LinkedIn («Editar página») a `https://millabogados.mx`.
 4. **Lo demás del dominio anterior** está en la conversación con Claude del 30-dic-2026. No va aquí porque este repositorio es público.
 
-### 5. Pide una cita de prueba desde tu teléfono
+### 4. Pide una cita de prueba desde tu teléfono
 
-Cloudflare comprueba que quien pide la cita es una persona, y un agente no puede pasar esa comprobación. Esta versión ya
-está publicada, así que puedes hacerlo hoy; no necesitas el dominio.
+Cloudflare comprueba que quien pide la cita es una persona, y un agente no puede pasar esa comprobación. Puedes
+hacerlo hoy.
 
-1. Abre `https://millabogados.milla-abogados.workers.dev` en tu iPhone.
+1. Abre `https://millabogados.mx` en tu iPhone.
 2. Toca «Agendar asesoría».
 3. Elige un tema, un día y una hora.
 4. Escribe tu nombre y tu correo real. En lo que cuentas del asunto, empieza con la palabra «PRUEBA».
 5. Marca la casilla, espera la verificación y toca «Pedir la cita».
 6. Pásale a Claude el folio que aparece y dile si algo se vio mal o se atoró.
-7. Entra a `/bandeja`. Si te pide cambiar la contraseña, es el paso 6. Abre ese folio y luego «Suprimir los datos de este
+7. Entra a `https://millabogados.mx/bandeja`. Si te pide cambiar la contraseña, es el paso 5. Abre ese folio y luego «Suprimir los datos de este
    folio», escribe «Prueba» como motivo y toca «Suprimir datos personales». El horario queda libre.
 
-### 6. Cambia las contraseñas
+### 5. Cambia las contraseñas
 
-- **Bandeja del sitio.** Entra a `/bandeja` › «Mi cuenta» › «Cambiar contraseña», escribe la nueva y toca «Guardar
+- **Bandeja del sitio.** Entra a `https://millabogados.mx/bandeja` › «Mi cuenta» › «Cambiar contraseña», escribe la nueva y toca «Guardar
   contraseña».
 - **Panel de MILLA.** Entra a «Ajustes» › «Seguridad de la cuenta». Escribe la actual y la nueva y toca «Cambiar contraseña».
   Después escribe otra vez la contraseña actual, toca «Preparar segundo factor», agrega la clave a tu app de códigos, guarda
   los códigos de respaldo fuera del Panel, escribe el primer código y toca «Confirmar activación».
 - Borra los correos donde te llegaron las contraseñas iniciales.
 
-### 7. Enciende los avisos de citas en cada teléfono
+### 6. Enciende los avisos de citas en cada teléfono
 
 El Panel de MILLA avisa en cuanto alguien pide una cita, a cada usuario activo que lo encienda en su dispositivo. El aviso no dice nombres
 ni asuntos.
@@ -97,7 +86,7 @@ De respaldo sigue la revisión automática de lunes a viernes a las 7:13 y a las
 la agenda no abren. Aunque no llegue nada, la
 bandeja se revisa dos veces por día hábil (`docs/OPERACION.md`).
 
-### 8. Pon el código civil en tu contrato de servicios
+### 7. Pon el código civil en tu contrato de servicios
 
 El Aviso y los Términos ya dicen que los contratos de la firma se rigen por el Código Civil del Estado de México, como
 decidiste. Lo que obliga a tu cliente es el contrato, así que debe decirlo. Propuesta para que la revises:
@@ -153,13 +142,14 @@ decidiste. Lo que obliga a tu cliente es el contrato, así que debe decirlo. Pro
 ## Claude, cuando se pueda
 
 - **Al publicar:** marcador de Time Travel, migraciones si falta alguna, `panel-milla` si cambió y después el sitio, con los
-  comandos para la nube (`docs/CLOUDFLARE.md`). Antes, contar otra vez los mensajes guardados en la base; el 29-dic-2026 eran 0.
+  comandos para la nube (`docs/CLOUDFLARE.md`). Antes, contar otra vez los mensajes guardados en la base; el 31-dic-2026 eran 0.
   **No publicar los commits b8ee94e ni 5fd78e4: no arrancan.**
-- **`millabogados.mx`:** cuando Emi avise, comprobar que `contacto@millabogados.mx` recibe, publicar este commit y seguir `docs/CLOUDFLARE.md` ›
-  «El dominio `millabogados.mx`». Antes de apagar la dirección de `workers.dev`, cambiar la que revisa la tarea programada «Bandeja de MILLA».
+- **`millabogados.mx`:** revisar en unos días Search Console (cobertura y sitemap) y las vistas previas de Facebook, LinkedIn y WhatsApp. La
+  dirección de `workers.dev` sigue abierta, sin indexar; se apaga con `"workers_dev": false` y el «sí» de Emi. La tarea «Bandeja de MILLA» ya
+  revisa `millabogados.mx`.
 - **`millabogados.com`:** con el «sí» de Emi, el orden está en `docs/CLOUDFLARE.md` › «`millabogados.com`, el dominio anterior». Volver a pedir a
-  Google que lo oculte en junio de 2027 si el sitio viejo sigue abierto. La ficha de MILLA en la Matriz todavía da el correo anterior.
-- **Correo automático:** cuando exista el dominio, activar un solo proveedor. Hay dos caminos: Cloudflare Email Service, que
+  Google que lo oculte en junio de 2027 si el sitio viejo sigue abierto.
+- **Correo automático:** el dominio ya está listo. Activar un solo proveedor. Hay dos caminos: Cloudflare Email Service, que
   está en beta y pide el dominio en Cloudflare y el plan Workers de pago, o Resend (`docs/CLOUDFLARE.md` › «Correo automático»). En el
   mismo cambio va el Aviso con el proveedor que quede. Si es Resend, la supresión de un folio con correos enviados debe
   recordar que Resend borra su copia a los 30 días (`correosPendientes`, `src/admin.js`), con su prueba.

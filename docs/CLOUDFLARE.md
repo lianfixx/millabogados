@@ -1,6 +1,6 @@
 # MILLA ABOGADOS en Cloudflare
 
-Actualizado: 30 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI Sites (`millabogados.com`) por un Worker de Cloudflare en la cuenta de Emi. Dominio de la firma: `millabogados.mx`, registrado el 30-dic-2026 en IONOS, con su DNS preparado en Cloudflare.
+Actualizado: 31 de diciembre de 2026. Sustituye el alojamiento en ChatGPT/OpenAI Sites (`millabogados.com`) por un Worker de Cloudflare en la cuenta de Emi. Dominio de la firma: `millabogados.mx`, registrado el 30-dic-2026 en IONOS, con su DNS preparado en Cloudflare.
 
 ## Qué corre dónde
 
@@ -81,7 +81,7 @@ Antes de publicar, `npm run check`: además de la sintaxis y el ensayo de Wrangl
 
 Comprobar después: `/`, `/servicios/fiscal`, `/aviso-de-privacidad`, `/api/config`, `/api/advisory?recipient=erika&start=…&end=…`, `/api/contact` (debe responder 410) y una cita de prueba con datos ficticios (y borrarla de D1 después). Turnstile rechaza los navegadores automatizados, también el Chrome del Box, así que esa cita la pide una persona desde su navegador; un agente sólo puede probar la entrega y la supresión en el Panel con un folio ficticio insertado en D1 con el formato real (`CITA-AAAAMMDD-XXXX`; XXXX con letras A-Z sin I ni O y dígitos 2-9), y lo borra de las dos bases al terminar.
 
-**URL de versión.** `wrangler.jsonc` lleva `"preview_urls": false`: cada versión subida tiene su propia URL `<prefijo>-millabogados.<subdominio>.workers.dev` que, encendida, sirve el código de esa versión y escribe en la misma D1 (versiones viejas sin Turnstile incluidas). Wrangler sólo cambia ese ajuste cuando está declarado, y apagarlo apaga todas las URL de versión a la vez (no se borran una por una). Tras publicar, comprobar con `npx wrangler versions list` que las URL de las versiones anteriores ya no sirven el sitio. No anotar los prefijos de versión en este repositorio: es público. También se puede apagar sin publicar en Workers & Pages › millabogados › Settings › Domains & Routes › Version URLs. Al conectar `millabogados.mx`, poner también `"workers_dev": false` (con el «sí» de Emi, porque cambia la URL pública).
+**URL de versión.** `wrangler.jsonc` lleva `"preview_urls": false`: cada versión subida tiene su propia URL `<prefijo>-millabogados.<subdominio>.workers.dev` que, encendida, sirve el código de esa versión y escribe en la misma D1 (versiones viejas sin Turnstile incluidas). Wrangler sólo cambia ese ajuste cuando está declarado, y apagarlo apaga todas las URL de versión a la vez (no se borran una por una). Tras publicar, comprobar con `npx wrangler versions list` que las URL de las versiones anteriores ya no sirven el sitio. No anotar los prefijos de versión en este repositorio: es público. También se puede apagar sin publicar en Workers & Pages › millabogados › Settings › Domains & Routes › Version URLs. `millabogados.mx` ya es la dirección pública; para apagar la de `workers.dev`, `"workers_dev": false` con el «sí» de Emi.
 
 ## Publicar con cada push: Cloudflare compila desde GitHub (Workers Builds, opcional)
 
@@ -160,14 +160,22 @@ sirve desde Cloudflare, porque un Worker sólo puede tener dominio propio si la 
 - Turnstile ya aceptaba `millabogados.mx` y sus subdominios.
 - Sin DNSSEC, Email Routing ni Email Sending. Los dos últimos cambian los MX y el SPF.
 
-**Falta:** que Emi ponga los dos servidores en IONOS (`docs/PENDIENTES.md`, paso 3) antes del 27-ene-2027, porque en el
-plan Free una zona sin activar se borra a los 28 días. Después:
+**Hecho el 31-dic-2026 (UTC), por encargo de Emi:**
 
-1. Comparar otra vez los registros de correo de IONOS con los de Cloudflare. Al crear un buzón, IONOS puede agregar alguno.
-2. Con la zona «Active», revisar el certificado, `https` con y sin `www`, y que la raíz no lleve `noindex`.
-3. Probar un correo de entrada y otro de salida.
-4. Search Console: alta de la propiedad con un TXT en Cloudflare y envío de `https://millabogados.mx/sitemap.xml`.
-5. Vista previa en developers.facebook.com/tools/debug, linkedin.com/post-inspector y WhatsApp.
+- Buzón `contacto@millabogados.mx` en IONOS, sin extras de pago. Un correo entró desde Gmail y la respuesta llegó a la bandeja principal, no a spam.
+- Servidores DNS cambiados en IONOS. La zona quedó «Active» a las 00:49 UTC. Los registros de correo de IONOS se compararon antes del cambio
+  y se consultaron después en el DNS público. Son los mismos.
+- Sitio publicado y abierto en `https://millabogados.mx`. Las diez páginas del sitemap dan 200, se pueden indexar y su canónica es la del dominio.
+  `http` y `www` llegan con un 301, conservan la ruta y la consulta. El certificado se renueva solo.
+- **Web Analytics.** Al activarse una zona Free, Cloudflare la enciende por su cuenta y mete `beacon.min.js` en las páginas, aunque el ajuste
+  diga «off» sin haberse guardado nunca. La CSP lo bloqueaba, pero salía un error en la consola. Se apagó con `PATCH /zones/{id}/settings/rum`,
+  `{"value":"off"}`, y se comprobó que ya no aparece. Así se cumple lo que dice el Aviso, que no hay herramientas de analítica.
+- Search Console: propiedad de dominio verificada con un TXT en Cloudflare (no borrarlo), sitemap leído con 10 páginas y revisión de la
+  portada solicitada.
+- La tarea programada «Bandeja de MILLA» revisa `https://millabogados.mx`.
+
+**Falta:** ver en unos días qué páginas indexó Google y probar las vistas previas en developers.facebook.com/tools/debug,
+linkedin.com/post-inspector y WhatsApp.
 
 Para volver atrás, IONOS › «Servidores DNS» › «Restablecer la configuración».
 
@@ -186,13 +194,13 @@ La firma ya no lo usa y su DNS no se administra desde aquí, así que no hay red
   `https://millabogados.com/`. Dura unos seis meses y se puede cancelar. Sólo funciona mientras el sitio responda: con un 404 la solicitud
   termina, y las páginas salen solas del índice.
 - **El sitio de ChatGPT.** Sites no está en los planes Free ni Go. La ayuda de OpenAI (artículo 20001339) dice que quien bajó de plan y perdió la
-  configuración puede pedir a Soporte la eliminación permanente. Con el «sí» de Emi se guarda en privado lo que tenga, se piden por separado
-  borrar el sitio y soltar el dominio, y se revisa otra vez antes de autorizar el borrado. Nada de eso entra al repositorio.
+  configuración puede pedir a Soporte la eliminación permanente. Lo que tenía dentro ya se guardó en privado, fuera del repositorio. Con el
+  «sí» de Emi se piden por separado borrar el sitio y soltar el dominio.
 - **Si el dominio vuelve a la firma,** su DNS pasa a Cloudflare y va en `HOSTS_ANTERIORES`.
 
 ## Correo automático
 
-**Estado al 29-dic-2026: ninguno está activo.** `MAIL_FROM` está vacío, así que ni la firma ni la persona reciben correo del sitio. Se activa un solo proveedor, y después de tener el dominio. Hay dos caminos:
+**Estado al 31-dic-2026: ninguno está activo.** `MAIL_FROM` está vacío, así que ni la firma ni la persona reciben correo del sitio. El dominio ya está listo; se activa un solo proveedor. Hay dos caminos:
 
 - **Cloudflare Email Service.** Su documentación lo marca como beta, pide que el dominio de envío esté en Cloudflare y sólo permite escribir a cualquier destinatario con el plan Workers de pago. Necesita código nuevo: hoy `sendEmail` en `src/worker.js` sólo habla con Resend. Evitaría dar de alta otro proveedor.
 - **Resend.** Es lo que ya está programado y probado con respuestas simuladas; queda de respaldo. Los pasos de abajo valen para este camino.

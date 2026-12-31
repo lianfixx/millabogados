@@ -2,6 +2,21 @@
 
 Lo más reciente arriba. Formato y reglas: `ia/PROTOCOLO.md`, sección 3. Cada entrada lleva la línea `Agente:`.
 
+## 2026-12-31 · millabogados.mx en línea, con su correo y en Google
+
+- Agente: Claude Code (sesión en la nube)
+- Solicitud: Emi, 30/12/2026: «Hazlo tú», para terminar en IONOS lo que faltaba del dominio nuevo.
+- IONOS: buzón `contacto@millabogados.mx`, sin contratar extras, y los servidores DNS de Cloudflare en `millabogados.mx`. No se tocó nada más de la cuenta.
+- Publicación: el sitio de la entrada siguiente (`59e62be`), con marcador de Time Travel previo y la base sin mensajes ni citas. No había migraciones pendientes.
+- Cloudflare: Web Analytics apagada. Se enciende sola al activar una zona Free y metía un script que la CSP bloqueaba. TXT de Google agregado.
+- Google: propiedad de `millabogados.mx` verificada, sitemap enviado y portada en la cola de revisión.
+- `millabogados.com`: se revisó y se guardó en privado lo que tenía el sitio viejo. Sólo había pruebas. No se borró nada.
+- La tarea «Bandeja de MILLA» ya revisa `https://millabogados.mx`. Se disparó una vez y terminó bien.
+- Archivos: `docs/PENDIENTES.md`, `docs/CLOUDFLARE.md`, `docs/OPERACION.md`, `CLAUDE_GUIDE.md`, `README.md`, este registro.
+- Verificación: correo de ida y vuelta con Gmail, sin caer en spam. En línea, sólo con lecturas: diez páginas 200 e indexables, `http` y `www` con 301, dirección inexistente 404, certificado válido, `/bandeja` sin indexar, y la portada en 1440 y 390 px sin recursos fallidos ni desbordes. Los registros de correo son los mismos antes y después del cambio de DNS. `npm test` 154/154 y `npm run check` antes de publicar.
+- No comprobado: una cita enviada de verdad (la verificación es para una persona), un iPhone o una Mac reales, ni las vistas previas de Facebook, LinkedIn y WhatsApp.
+- Pendiente: (Emi) `docs/PENDIENTES.md`, empezando por el domicilio, la contraseña del buzón y la cita de prueba. Un «sí» para pedir que se borre el sitio viejo.
+
 ## 2026-12-30 · millabogados.mx listo para conectarse, y el dominio anterior fuera del sitio y de Google
 
 - Agente: Claude Code (sesión en la nube)
